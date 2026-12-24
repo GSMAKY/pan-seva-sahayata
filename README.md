@@ -25,4 +25,4 @@ Independent PAN assistance portal. **Not a government website.** No government l
 2. Secure backend (database, role-based login, RLS, private document storage, audit logs, backups).
 3. Payment gateway (Razorpay etc.) with server-side verification + webhooks; official fee vs service charge alag.
 4. Real contact details (WhatsApp number, email), domain, legal review (DPDP/consumer rules), refund policy.
-5. Update canonical/sitemap/robots domain if final domain differs from pan-seva-sahayata.vercel.app.
+5. Update canonical/sitemap/robots domain if final domain differs from panseva.vercel.app.
