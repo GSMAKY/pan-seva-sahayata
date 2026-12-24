@@ -14,7 +14,7 @@ Live: https://panseva.vercel.app • Repo: GSMAKY/pan-seva-sahayata
 
 ## Setup (parent/admin ke liye — ek baar)
 1. **Neon** (console.neon.tech) me project kholo → **SQL Editor** me `schema.sql` ki poori file paste karke **Run** karo.
-   (Tables: users, applications, application_events, support_tickets, notifications, audit_logs, settings, api_keys, services, pricing + default services/pricing.)
+   (Tables: users, applications, application_events, support_tickets, notifications, audit_logs, settings, api_keys, services, pricing, news + default services/pricing/news.)
 2. Neon project se **connection string** copy karo (Connect button) — ye `DATABASE_URL` hai. Kisi ko chat me mat bhejo.
 3. **Vercel** project `panseva` → Settings → Environment Variables me do vars lagao:
    - `DATABASE_URL` = Neon connection string
@@ -24,6 +24,42 @@ Live: https://panseva.vercel.app • Repo: GSMAKY/pan-seva-sahayata
    Super Admin bante hi setup apne-आप band ho jayega.
 6. Super Admin panel se: Operators banao, Pricing (service charge) set karo, Services on/off karo,
    API Keys module me provider keys (razorpay / whatsapp / sms / email / pan-provider) jodo.
+
+## News & Updates setup (site pehle se setup hai to)
+Poori `schema.sql` dobara chalane ki zaroorat nahi — Neon Console → SQL Editor me sirf neeche wala
+news hissa paste karke Run karo (dobara chalane par duplicate nahi banta, `ON CONFLICT DO NOTHING` hai).
+API actions: `news_list` (public, sirf published, latest pehle, limit 20),
+`admin_news_list` / `admin_news_save` / `admin_news_delete` (sirf Super Admin, audit log ke saath).
+Jab tak ye SQL nahi chalta, public `news_list` khaali list deta hai taaki homepage toote nahi.
+
+```sql
+-- News & Updates (site pehle se setup hai to sirf ye hissa Neon SQL Editor me chalao)
+CREATE TABLE IF NOT EXISTS news (
+  id         SERIAL PRIMARY KEY,
+  title      TEXT NOT NULL UNIQUE,
+  body       TEXT NOT NULL DEFAULT '',
+  source_url TEXT NOT NULL DEFAULT '',
+  published  BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_news_published_created ON news(published, created_at DESC);
+
+INSERT INTO news (title, body, source_url, published, created_at, updated_at) VALUES
+  ('नए PAN आवेदन के लिए Form 93/94/95/96 — 1 अप्रैल 2026 से',
+   '1 अप्रैल 2026 से नए PAN आवेदन के लिए नए form 93, 94, 95 और 96 लागू हैं। आवेदन से पहले UTIITSL की आधिकारिक guidelines में अपने case के हिसाब से सही form और दस्तावेज़ जरूर देख लें।',
+   'https://www.pan.utiitsl.com', true, now(), now()),
+  ('PAN Correction के लिए Form CR-01 / CR-02',
+   'PAN में सुधार / बदलाव के लिए correction form CR-01 और CR-02 हैं। सही form कौन-सा लगेगा, यह UTIITSL की आधिकारिक guidelines से अपने case के हिसाब से confirm करके ही आवेदन करें।',
+   'https://www.pan.utiitsl.com', true, now() - interval '1 minute', now() - interval '1 minute'),
+  ('Instant e-PAN e-Filing Portal पर मुफ़्त',
+   'Income Tax e-Filing portal पर Instant e-PAN की सुविधा मुफ़्त उपलब्ध है। पात्रता और प्रक्रिया की ताज़ा जानकारी आधिकारिक e-Filing portal पर ही देखें।',
+   'https://www.incometax.gov.in', true, now() - interval '2 minutes', now() - interval '2 minutes'),
+  ('PAN-Aadhaar Linking की जानकारी e-Filing Portal पर',
+   'PAN-Aadhaar linking से जुड़े वर्तमान नियम और प्रक्रिया की जानकारी Income Tax e-Filing portal पर देखें। कोई भी कदम उठाने से पहले आधिकारिक portal पर ताज़ा स्थिति confirm करें।',
+   'https://www.incometax.gov.in', true, now() - interval '3 minutes', now() - interval '3 minutes')
+ON CONFLICT (title) DO NOTHING;
+```
 
 ## Kya asal me chalta hai
 - Multi-step (3) assistance form → asal DB, duplicate check (same mobile+service 24h), unique ID `PAN-XXXXXX`
@@ -35,6 +71,8 @@ Live: https://panseva.vercel.app • Repo: GSMAKY/pan-seva-sahayata
   Notifications, CMS (homepage notice), SEO Manager, Reports (masked CSV), Analytics,
   API Keys (encrypted, masked), Security/Audit Log, System Settings (maintenance mode)
 - Fee Calculator: official fee note + service charge = total (invented sarkari fee nahi)
+- News & Updates backend: public `news_list` (published, latest pehle, limit 20) + Super Admin
+  `admin_news_list/save/delete` (source_url sirf http/https, audit log); 4 shuruaati official-source updates seed hote hain
 
 ## Abhi bhi chahiye (saaf baat)
 - **Payment gateway**: Razorpay jaisi key API Keys me jodne + server-side verification code lagne par online payment chalega.

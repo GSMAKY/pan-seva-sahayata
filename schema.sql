@@ -126,3 +126,30 @@ INSERT INTO settings (key, value) VALUES
   ('maintenance_mode','off'),
   ('site_notice','')
 ON CONFLICT (key) DO NOTHING;
+
+-- News & Updates (site pehle se setup hai to sirf ye hissa Neon SQL Editor me chalao)
+CREATE TABLE IF NOT EXISTS news (
+  id         SERIAL PRIMARY KEY,
+  title      TEXT NOT NULL UNIQUE,
+  body       TEXT NOT NULL DEFAULT '',
+  source_url TEXT NOT NULL DEFAULT '',
+  published  BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_news_published_created ON news(published, created_at DESC);
+
+INSERT INTO news (title, body, source_url, published, created_at, updated_at) VALUES
+  ('नए PAN आवेदन के लिए Form 93/94/95/96 — 1 अप्रैल 2026 से',
+   '1 अप्रैल 2026 से नए PAN आवेदन के लिए नए form 93, 94, 95 और 96 लागू हैं। आवेदन से पहले UTIITSL की आधिकारिक guidelines में अपने case के हिसाब से सही form और दस्तावेज़ जरूर देख लें।',
+   'https://www.pan.utiitsl.com', true, now(), now()),
+  ('PAN Correction के लिए Form CR-01 / CR-02',
+   'PAN में सुधार / बदलाव के लिए correction form CR-01 और CR-02 हैं। सही form कौन-सा लगेगा, यह UTIITSL की आधिकारिक guidelines से अपने case के हिसाब से confirm करके ही आवेदन करें।',
+   'https://www.pan.utiitsl.com', true, now() - interval '1 minute', now() - interval '1 minute'),
+  ('Instant e-PAN e-Filing Portal पर मुफ़्त',
+   'Income Tax e-Filing portal पर Instant e-PAN की सुविधा मुफ़्त उपलब्ध है। पात्रता और प्रक्रिया की ताज़ा जानकारी आधिकारिक e-Filing portal पर ही देखें।',
+   'https://www.incometax.gov.in', true, now() - interval '2 minutes', now() - interval '2 minutes'),
+  ('PAN-Aadhaar Linking की जानकारी e-Filing Portal पर',
+   'PAN-Aadhaar linking से जुड़े वर्तमान नियम और प्रक्रिया की जानकारी Income Tax e-Filing portal पर देखें। कोई भी कदम उठाने से पहले आधिकारिक portal पर ताज़ा स्थिति confirm करें।',
+   'https://www.incometax.gov.in', true, now() - interval '3 minutes', now() - interval '3 minutes')
+ON CONFLICT (title) DO NOTHING;

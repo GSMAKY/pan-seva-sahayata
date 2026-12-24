@@ -1,4 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://panseva.vercel.app/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://panseva.vercel.app/services</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/services/new-pan</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/services/instant-e-pan</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/services/pan-correction</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/services/pan-reprint</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/services/epan-download</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/services/pan-status</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/services/pan-aadhaar</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/services/pan-verification</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://panseva.vercel.app/information/documents</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/information/fees</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/information/forms</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/information/eligibility</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/information/process</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/information/ao-code</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/information/centers</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/information/faq</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/support/contact</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/support/track-request</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/support/complaint</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/updates</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/about</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/privacy</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/terms</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/refund-policy</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/help</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/apply</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
 </urlset>
