@@ -85,3 +85,29 @@ summary{font-weight:800;cursor:pointer;color:var(--navy)}
  .header{flex-wrap:wrap}
 }
 @media print{body>*{display:none}.receipt{display:block!important}}
+.maint{background:#ffe1e1;color:#7a1010;padding:10px 16px;text-align:center;font-weight:800}
+.notice-bar{background:var(--sky2);color:var(--navy);padding:10px 16px;text-align:center;font-weight:700}
+.steps-bar{display:flex;gap:8px;flex-wrap:wrap}
+.step-dot{border:1.5px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:800;font-size:13px;color:var(--muted)}
+.step-dot.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+fieldset.step{border:0;padding:0;margin:0;display:grid;gap:14px}
+.row-btns{display:flex;gap:10px;flex-wrap:wrap}
+.summary-box{background:var(--sky2);border:1px solid var(--line);border-radius:12px;padding:16px;line-height:1.9}
+.calc{margin-top:18px;display:grid;gap:12px;max-width:640px}
+.calc label{display:grid;gap:6px;font-weight:700;font-size:14px}
+.calc-result{display:grid;gap:8px}
+.calc-result div{display:flex;justify-content:space-between;gap:16px;border-bottom:1px dashed var(--line);padding:8px 0}
+.calc-result .calc-total{font-size:17px;color:var(--navy)}
+.account-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:16px}
+.admin-layout{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
+.admin-menu{display:grid;gap:4px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;position:sticky;top:76px}
+.admin-item{text-align:left;border:0;background:transparent;padding:10px 12px;border-radius:10px;font-weight:700;cursor:pointer;color:var(--ink);font:inherit;font-size:14px}
+.admin-item:hover{background:var(--sky2)}
+.admin-item.active{background:var(--navy);color:#fff}
+.admin-main{min-width:0}
+.admin-main h3{color:var(--navy);margin-top:0}
+@media(max-width:820px){
+ .admin-layout{grid-template-columns:1fr}
+ .admin-menu{display:flex;overflow-x:auto;position:static}
+ .admin-item{white-space:nowrap}
+}

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
 <title>PAN Seva Sahayata — PAN Card Services Assistance | नया PAN, सुधार, Reprint</title>
-<meta name="description" content="स्वतंत्र PAN सहायता पोर्टल: नया PAN, PAN correction, reprint, e-PAN सहायता, status और PAN-Aadhaar link की जानकारी, दस्तावेज़ गाइड और आवेदन ट्रैकिंग डेमो। यह सरकारी वेबसाइट नहीं है।">
+<meta name="description" content="स्वतंत्र PAN सहायता पोर्टल: नया PAN, PAN correction, reprint, e-PAN सहायता, status और PAN-Aadhaar link की जानकारी, दस्तावेज़ गाइड और आवेदन ट्रैकिंग। यह सरकारी वेबसाइट नहीं है।">
 <meta name="keywords" content="PAN card, नया PAN, PAN correction, PAN reprint, e-PAN, PAN status, PAN Aadhaar link, Form 93">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://panseva.vercel.app/">
@@ -18,26 +18,32 @@
 <meta name="theme-color" content="#0b2a5b">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=20261224-pan1">
-<script src="app.js?v=20261224-pan1" defer></script>
+<link rel="stylesheet" href="styles.css?v=20261224-pan2">
+<script src="app.js?v=20261224-pan2" defer></script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"PAN Seva Sahayata","url":"https://panseva.vercel.app/","description":"Independent PAN card assistance portal. Not a government website.","inLanguage":["hi","en"]}
 </script>
 </head>
 <body>
 <div class="topbar">⚠️ यह <b>स्वतंत्र सहायता वेबसाइट</b> है — Income Tax Department या किसी सरकारी विभाग की आधिकारिक वेबसाइट नहीं है। PAN केवल अधिकृत माध्यमों (Protean / UTIITSL / e-Filing) से जारी होता है।</div>
+<div id="maintBar" class="maint hidden">🛠️ Website maintenance me hai — naye अनुरोध abhi band hain, jald wapas aayenge.</div>
+<div id="noticeBar" class="notice-bar hidden"></div>
 <header class="header">
   <a class="brand" href="#home"><img src="logo.svg" alt="PAN Seva Sahayata logo" width="44" height="44"><span><b>PAN Seva Sahayata</b><small>PAN Card Services Assistance</small></span></a>
   <button id="menuBtn" class="menu-btn" aria-label="Menu">☰</button>
   <nav id="mainNav" class="nav">
-    <a href="#home" data-i18n="navHome">होम</a>
-    <a href="#services" data-i18n="navServices">सेवाएँ</a>
-    <a href="#documents" data-i18n="navDocs">दस्तावेज़ गाइड</a>
-    <a href="#fees" data-i18n="navFees">फीस</a>
-    <a href="#track" data-i18n="navTrack">ट्रैक करें</a>
-    <a href="#faq" data-i18n="navFaq">FAQ</a>
-    <a href="#dashboard" data-i18n="navDash">Dashboard (Demo)</a>
-    <a href="#contact" data-i18n="navContact">संपर्क</a>
+    <a href="#home">होम</a>
+    <a href="#services">सभी सेवाएँ</a>
+    <a href="#service/new-pan">नया PAN</a>
+    <a href="#service/correction">Correction</a>
+    <a href="#service/reprint">Reprint</a>
+    <a href="#service/status">PAN Status</a>
+    <a href="#service/pan-aadhaar">PAN-Aadhaar</a>
+    <a href="#documents">दस्तावेज़ गाइड</a>
+    <a href="#fees">Fee Calculator</a>
+    <a href="#faq">FAQ</a>
+    <a href="#contact">संपर्क</a>
+    <a href="#account" id="accountLink">Login / My Account</a>
     <button id="langBtn" class="lang-btn" type="button">English</button>
   </nav>
 </header>
@@ -106,43 +112,54 @@
     <tbody id="feeTable"></tbody>
   </table></div>
   <p class="muted">आधिकारिक फीस समय-समय पर बदल सकती है — भुगतान से पहले आधिकारिक पोर्टल पर वर्तमान फीस अवश्य देखें। Instant e-PAN e-Filing पोर्टल पर मुफ़्त है। सेवा शुल्क केवल हमारी सहायता के लिए है, सरकारी फीस नहीं।</p>
+
+  <div class="calc card">
+    <h3>🧮 Fee Calculator</h3>
+    <label>सेवा चुनें<select id="calcService"></select></label>
+    <div id="calcResult" class="calc-result"></div>
+    <p class="muted">आधिकारिक फीस हम नहीं तय करते — वह अधिकृत पोर्टल पर वर्तमान दर अनुसार लगेगी। Calculator केवल हमारा सेवा शुल्क और कुल का प्रारूप दिखाता है, कोई invented सरकारी फीस नहीं।</p>
+  </div>
 </section>
 
 <section id="apply" class="section">
-  <h2>सहायता अनुरोध <small>Request Assistance (Demo)</small></h2>
+  <h2>सहायता अनुरोध <small>Request Assistance — 3 आसान चरण</small></h2>
   <form id="applyForm" class="form" novalidate>
-    <label>पूरा नाम *<input name="name" required maxlength="60" autocomplete="name" placeholder="जैसे: Ramesh Kumar"></label>
-    <label>मोबाइल नंबर *<input name="mobile" required inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10 अंकों का मोबाइल"></label>
-    <label>सेवा चुनें *<select name="service" id="serviceSelect" required></select></label>
-    <label>नोट (वैकल्पिक)<textarea name="note" maxlength="300" rows="3" placeholder="अपनी ज़रूरत लिखें — PAN/Aadhaar नंबर या OTP यहाँ न लिखें"></textarea></label>
-    <label>दस्तावेज़ फ़ाइल (Demo — केवल फ़ाइल का नाम रखा जाएगा, असली फ़ाइल कहीं अपलोड नहीं होगी)<input type="file" name="doc" accept=".jpg,.jpeg,.png,.pdf"></label>
-    <label class="check"><input type="checkbox" name="consent" required> मैं सहमत हूँ कि यह स्वतंत्र सहायता सेवा है, सरकारी पोर्टल नहीं, और मेरा अनुरोध सहायता के लिए रखा जाएगा। *</label>
-    <button class="btn primary" type="submit">अनुरोध भेजें (Demo)</button>
+    <div class="steps-bar"><span class="step-dot active" data-dot="1">1. सेवा</span><span class="step-dot" data-dot="2">2. जानकारी</span><span class="step-dot" data-dot="3">3. पुष्टि</span></div>
+    <fieldset class="step" data-step="1">
+      <label>कौन-सी सेवा चाहिए? *<select name="service" id="serviceSelect" required></select></label>
+      <p class="muted" id="applyServiceNote"></p>
+      <button class="btn primary" type="button" data-next="2">आगे बढ़ें →</button>
+    </fieldset>
+    <fieldset class="step hidden" data-step="2">
+      <label>पूरा नाम *<input name="name" required maxlength="60" autocomplete="name" placeholder="जैसे: Ramesh Kumar"></label>
+      <label>मोबाइल नंबर *<input name="mobile" required inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10 अंकों का मोबाइल"></label>
+      <label>नोट (वैकल्पिक)<textarea name="note" maxlength="300" rows="3" placeholder="अपनी ज़रूरत लिखें — PAN/Aadhaar नंबर या OTP यहाँ न लिखें"></textarea></label>
+      <label>दस्तावेज़ फ़ाइल का नाम (केवल नाम रखा जाएगा — असली फ़ाइल अभी अपलोड नहीं होती, सुरक्षित storage बाद में जुड़ेगा)<input type="file" name="doc" accept=".jpg,.jpeg,.png,.pdf"></label>
+      <div class="row-btns"><button class="btn ghost" type="button" data-next="1">← पीछे</button><button class="btn primary" type="button" data-next="3">आगे बढ़ें →</button></div>
+    </fieldset>
+    <fieldset class="step hidden" data-step="3">
+      <div id="applySummary" class="summary-box"></div>
+      <label class="check"><input type="checkbox" name="consent" required> मैं सहमत हूँ कि यह स्वतंत्र सहायता सेवा है, सरकारी पोर्टल नहीं, और मेरा अनुरोध सहायता के लिए रखा जाएगा। *</label>
+      <div class="row-btns"><button class="btn ghost" type="button" data-next="2">← पीछे</button><button class="btn primary" type="submit">अनुरोध भेजें</button></div>
+    </fieldset>
     <p id="applyMsg" class="msg" role="status"></p>
   </form>
 </section>
 
 <section id="track" class="section alt">
-  <h2>आवेदन ट्रैक करें <small>Track Application (Internal Demo Tracking)</small></h2>
+  <h2>आवेदन ट्रैक करें <small>Track Application — असली Database से</small></h2>
   <p class="muted">यह हमारी आंतरिक सहायता-स्थिति है, सरकारी आवेदन की असली स्थिति नहीं। असली status आधिकारिक पोर्टल (Protean/UTIITSL/e-Filing) पर acknowledgement नंबर से देखें।</p>
   <form id="trackForm" class="inline-form">
-    <input name="trackId" placeholder="आवेदन ID डालें, जैसे PAN-DEMO-1001" maxlength="30" required>
+    <input name="trackId" placeholder="Application ID, जैसे PAN-ABC123" maxlength="20" required>
+    <input name="trackMobile" placeholder="वही मोबाइल नंबर" maxlength="10" inputmode="numeric" required>
     <button class="btn primary" type="submit">स्थिति देखें</button>
   </form>
   <div id="trackResult"></div>
 </section>
 
-<section id="dashboard" class="section">
-  <h2>Dashboard <span class="demo-tag">DEMO</span> <small>Customer • Operator • Super Admin</small></h2>
-  <p class="muted">यह डेमो है — डेटा केवल आपके browser (localStorage) में रहता है, सर्वर पर नहीं जाता। असली लॉन्च में सुरक्षित backend, role-based login और login lockout (5 गलत कोशिश = 5 मिनट रोक) लगेगा।</p>
-  <div class="tabs" role="tablist">
-    <button class="tab active" data-tab="customer" type="button">👤 Customer</button>
-    <button class="tab" data-tab="operator" type="button">🧑‍💼 Operator</button>
-    <button class="tab" data-tab="admin" type="button">🛡️ Super Admin</button>
-  </div>
-  <div id="tab-customer" class="tab-panel"></div>
-  <div id="tab-operator" class="tab-panel hidden"></div>
-  <div id="tab-admin" class="tab-panel hidden"></div>
+<section id="account" class="section">
+  <h2>My Account <small>Customer • Operator • Super Admin</small></h2>
+  <div id="accountArea"><p class="muted">लोड हो रहा है…</p></div>
 </section>
 
 <section id="faq" class="section alt">
@@ -153,10 +170,20 @@
 <section id="contact" class="section">
   <h2>संपर्क <small>Contact Us</small></h2>
   <div class="grid three">
-    <article class="card"><h3>📱 WhatsApp सहायता</h3><p>सहायता अनुरोध के बाद हमारी टीम संपर्क करेगी। (असली नंबर लॉन्च पर जुड़ेगा — Demo)</p></article>
-    <article class="card"><h3>✉️ Email</h3><p>support@example.com (Demo — असली email लॉन्च पर)</p></article>
+    <article class="card"><h3>📱 WhatsApp सहायता</h3><p>सहायता अनुरोध के बाद हमारी टीम संपर्क करेगी। (WhatsApp API key जुड़ने पर स्वचालित संदेश चालू होगा)</p></article>
+    <article class="card"><h3>✉️ Email</h3><p>सहायता टिकट नीचे बनाएँ — जवाब My Account में दिखेगा</p></article>
     <article class="card"><h3>🕙 समय</h3><p>सोमवार–शनिवार, सुबह 10 – शाम 7 बजे</p></article>
   </div>
+
+  <form id="ticketForm" class="form" style="margin-top:18px">
+    <h3>🎫 सहायता टिकट बनाएँ</h3>
+    <label>पूरा नाम *<input name="name" required maxlength="60"></label>
+    <label>मोबाइल *<input name="mobile" required maxlength="10" inputmode="numeric"></label>
+    <label>विषय *<input name="subject" required maxlength="120" placeholder="जैसे: Correction me dikkat"></label>
+    <label>संदेश *<textarea name="message" required maxlength="1000" rows="3" placeholder="PAN/Aadhaar नंबर या OTP न लिखें"></textarea></label>
+    <button class="btn primary" type="submit">टिकट भेजें</button>
+    <p id="ticketMsg" class="msg" role="status"></p>
+  </form>
 </section>
 
 <section id="about" class="section alt">
@@ -166,7 +193,7 @@
 
 <section id="privacy" class="section">
   <h2>Privacy Policy</h2>
-  <p>हम केवल सहायता के लिए आवश्यक न्यूनतम जानकारी (नाम, मोबाइल, सेवा प्रकार) लेते हैं। हम PAN नंबर, Aadhaar नंबर या OTP कभी नहीं माँगते और न ही रखते हैं। डेमो संस्करण में डेटा केवल आपके browser में रहता है। असली लॉन्च पर डेटा सुरक्षित backend में, सहमति के साथ, सीमित समय के लिए रखा जाएगा और काम पूरा होने पर हटाया जाएगा। आपका डेटा बेचा नहीं जाएगा।</p>
+  <p>हम केवल सहायता के लिए आवश्यक न्यूनतम जानकारी (नाम, मोबाइल, सेवा प्रकार) लेते हैं। हम PAN नंबर, Aadhaar नंबर या OTP कभी नहीं माँगते और न ही रखते हैं। आपका डेटा सुरक्षित database में, सहमति के साथ, सीमित समय के लिए रखा जाता है और काम पूरा होने पर हटाया जा सकता है। आपका डेटा बेचा नहीं जाएगा।</p>
 </section>
 
 <section id="terms" class="section alt">
@@ -190,7 +217,7 @@
   <nav>
     <a href="#about">About</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#contact">Contact</a><a href="#faq">FAQ</a>
   </nav>
-  <small>© 2026 PAN Seva Sahayata (Demo MVP)</small>
+  <small>© 2026 PAN Seva Sahayata</small>
 </footer>
 <div id="toast" class="toast hidden" role="status"></div>
 </body>
