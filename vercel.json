@@ -1,65 +1,64 @@
 {
-  "cleanUrls": true,
   "rewrites": [
     {
       "source": "/services",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/services/:slug",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/information",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/information/:slug",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/support",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/support/:slug",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/updates",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/about",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/privacy",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/terms",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/refund-policy",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/help",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/apply",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/account",
-      "destination": "/index.html"
+      "destination": "/"
     },
     {
       "source": "/:path*",
-      "destination": "/index.html"
+      "destination": "/"
     }
   ],
   "headers": [
