@@ -66,6 +66,18 @@ module.exports = async (req, res) => {
       });
     }
 
+    if (action === 'news_list') {
+      // Public: sirf published, latest pehle. News table setup na ho to khaali list
+      // (homepage toote nahi); admin ko admin_news_list par setup error dikhega.
+      try {
+        const rows = await sql`SELECT id, title, body, source_url, created_at, updated_at
+          FROM news WHERE published = true ORDER BY created_at DESC, id DESC LIMIT 20`;
+        return ok(res, { news: rows });
+      } catch (e) {
+        return ok(res, { news: [] });
+      }
+    }
+
     if (action === 'setup_admin') {
       const admins = await sql`SELECT COUNT(*)::int AS c FROM users WHERE role = 'super_admin'`;
       if (admins[0].c > 0) return fail(res, 403, 'Super Admin pehle se bana hai. Setup band hai.');
@@ -350,6 +362,56 @@ module.exports = async (req, res) => {
         await sql`INSERT INTO settings (key, value) VALUES (${key}, ${value})
           ON CONFLICT (key) DO UPDATE SET value = ${value}`;
         await audit(sql, me.id, 'setting_set', key + '=' + value);
+        return ok(res, {});
+      }
+
+      // ---- News & Updates: sirf Super Admin (upar role check ho chuka hai) ----
+      if (action === 'admin_news_list') {
+        const rows = await sql`SELECT id, title, body, source_url, published, created_at, updated_at
+          FROM news ORDER BY created_at DESC, id DESC`;
+        return ok(res, { news: rows });
+      }
+      if (action === 'admin_news_save') {
+        const id = parseInt(body.id, 10) || null;
+        const title = L.cleanText(body.title, 200);
+        const newsBody = L.cleanText(body.body, 2000);
+        const sourceUrl = L.cleanText(body.source_url, 500);
+        const published = !(body.published === false || body.published === 'false' || body.published === 0);
+        if (title.length < 3 || newsBody.length < 5)
+          return fail(res, 400, 'News ka title aur body sahi se bharo');
+        if (L.containsSensitive(title + ' ' + newsBody))
+          return fail(res, 400, 'News me PAN/Aadhaar number mat likho — hum ye kabhi nahi mangte');
+        if (sourceUrl) {
+          let parsed = null;
+          try { parsed = new URL(sourceUrl); } catch (e) { parsed = null; }
+          if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname.includes('.'))
+            return fail(res, 400, 'Source URL sirf sahi http/https link rakho');
+        }
+        const dup = id
+          ? await sql`SELECT id FROM news WHERE title = ${title} AND id <> ${id}`
+          : await sql`SELECT id FROM news WHERE title = ${title}`;
+        if (dup.length) return fail(res, 409, 'Isi title ki news pehle se hai');
+        let rows;
+        if (id) {
+          rows = await sql`UPDATE news SET title = ${title}, body = ${newsBody},
+            source_url = ${sourceUrl}, published = ${published}, updated_at = now()
+            WHERE id = ${id}
+            RETURNING id, title, body, source_url, published, created_at, updated_at`;
+          if (!rows.length) return fail(res, 404, 'News nahi mili');
+        } else {
+          rows = await sql`INSERT INTO news (title, body, source_url, published)
+            VALUES (${title}, ${newsBody}, ${sourceUrl}, ${published})
+            RETURNING id, title, body, source_url, published, created_at, updated_at`;
+        }
+        await audit(sql, me.id, 'news_save', (id ? 'update #' + id + ' ' : 'nayi ') + title);
+        return ok(res, { item: rows[0] });
+      }
+      if (action === 'admin_news_delete') {
+        const id = parseInt(body.id, 10);
+        if (!id) return fail(res, 400, 'News chuno');
+        const rows = await sql`DELETE FROM news WHERE id = ${id} RETURNING id, title`;
+        if (!rows.length) return fail(res, 404, 'News nahi mili');
+        await audit(sql, me.id, 'news_delete', '#' + id + ' ' + rows[0].title);
         return ok(res, {});
       }
 
