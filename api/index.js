@@ -2,9 +2,16 @@
 // Auth: Authorization: Bearer <token>. Secrets sirf env vars me (DATABASE_URL, AUTH_SECRET).
 // Niyam: PAN/Aadhaar number ya OTP kabhi store nahi hota. Queries hamesha parameterized.
 const L = require('./_lib');
+// Authorized PAN provider adapter (UTIITSL/Protean) — static require taaki
+// Vercel file tracing integrations/ ko function bundle me include kare.
+// providerStatus sirf Pending/Configured batata hai, key kabhi return nahi karta.
+const { providerStatus } = require('../integrations/pan-providers');
 
 const STATUSES = ['received', 'documents_pending', 'under_review', 'submitted', 'completed', 'rejected', 'cancelled'];
 const PAY_STATUSES = ['pending', 'paid', 'failed', 'refunded'];
+const SERVICE_PROVIDERS = ['native', 'official_link', 'api_pending'];
+const PAYMENT_RECORD_STATUSES = ['submitted', 'paid', 'rejected'];
+const REFUND_STATUSES = ['requested', 'approved', 'rejected', 'refunded'];
 
 function send(res, code, obj) {
   res.statusCode = code;
@@ -26,6 +33,35 @@ async function getSetting(sql, key) {
   const rows = await sql`SELECT value FROM settings WHERE key = ${key}`;
   return rows.length ? rows[0].value : '';
 }
+async function setSetting(sql, key, value) {
+  await sql`INSERT INTO settings (key, value) VALUES (${key}, ${value})
+    ON CONFLICT (key) DO UPDATE SET value = ${value}`;
+}
+// true/false/'true'/'on'/1 sab samjho; samajh na aaye to undefined (field badla nahi gaya)
+function parseBool(v) {
+  if (v === true || v === 1 || v === 'true' || v === 'on' || v === 'yes') return true;
+  if (v === false || v === 0 || v === 'false' || v === 'off' || v === 'no') return false;
+  return undefined;
+}
+const settingOn = (v) => v === 'on' || v === 'true' || v === true;
+// Public services list: category/provider/maintenance ke saath. Migration se pehle
+// purane columns par fallback, taaki homepage toote nahi.
+async function listServices(sql) {
+  try {
+    return await sql`SELECT slug, name, active, category, provider, maintenance FROM services ORDER BY id`;
+  } catch (e) {
+    const rows = await sql`SELECT slug, name, active FROM services ORDER BY id`;
+    return rows.map(r => Object.assign({ category: 'application', provider: 'native', maintenance: false }, r));
+  }
+}
+async function paymentConfig(sql) {
+  return {
+    upi_id: await getSetting(sql, 'upi_id'),
+    upi_name: await getSetting(sql, 'upi_name'),
+    gateway_url: await getSetting(sql, 'gateway_url'),
+    gateway_enabled: settingOn(await getSetting(sql, 'gateway_enabled'))
+  };
+}
 async function currentUser(sql, req) {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
@@ -35,6 +71,16 @@ async function currentUser(sql, req) {
   if (!rows.length || rows[0].status !== 'active') return null;
   return rows[0];
 }
+// Invoice number payment row se banta hai: PSP-YYYYMMDD-<id 6 ank>.
+// Alag DB column nahi hai, isliye purani payments par bhi wahi number banta hai.
+function invoiceNo(pay) {
+  if (!pay || !pay.id) return '';
+  const d = pay.created_at ? new Date(pay.created_at) : new Date();
+  const ymd = isNaN(d) ? '00000000'
+    : d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  return 'PSP-' + ymd + '-' + String(pay.id).padStart(6, '0');
+}
+const withInvoice = (pay) => Object.assign({}, pay, { invoice_no: invoiceNo(pay) });
 function publicUser(u) {
   return { id: u.id, name: u.name, mobile: u.mobile, email: u.email || '', role: u.role, status: u.status };
 }
@@ -56,7 +102,7 @@ module.exports = async (req, res) => {
 
     // ---------- PUBLIC ----------
     if (action === 'status') {
-      const services = await sql`SELECT slug, name, active FROM services ORDER BY id`;
+      const services = await listServices(sql);
       const pricing = await sql`SELECT service, official_fee_note, service_charge FROM pricing ORDER BY id`;
       const admins = await sql`SELECT COUNT(*)::int AS c FROM users WHERE role = 'super_admin'`;
       return ok(res, {
@@ -64,6 +110,16 @@ module.exports = async (req, res) => {
         setup_needed: admins[0].c === 0,
         notice: await getSetting(sql, 'site_notice')
       });
+    }
+
+    if (action === 'services') {
+      return ok(res, { services: await listServices(sql) });
+    }
+
+    // Payment config public hai: UPI ID payment lene ke liye dikhai hi jaati hai.
+    // Gateway (YouPI) ki API key yahan kabhi nahi aati — wo api_keys me encrypted rehti hai.
+    if (action === 'payment_config') {
+      return ok(res, await paymentConfig(sql));
     }
 
     if (action === 'news_list') {
@@ -96,13 +152,28 @@ module.exports = async (req, res) => {
       if (maintenance) return fail(res, 503, 'Website maintenance me hai, thodi der baad try karo');
       const name = L.cleanText(body.name, 60), mobile = L.cleanText(body.mobile, 10);
       const email = L.cleanText(body.email, 120), pw = String(body.password || '');
+      // Role sirf customer (default) ya operator. Super Admin register se kabhi nahi banta.
+      const roleRaw = L.cleanText(body.role, 30).toLowerCase();
+      if (roleRaw === 'super_admin') return fail(res, 400, 'Super Admin register se nahi banta');
+      const role = roleRaw === 'operator' ? 'operator' : 'customer';
+      const status = role === 'operator' ? 'pending' : 'active';
       if (name.length < 2 || !L.validMobile(mobile)) return fail(res, 400, 'Sahi naam aur 10-digit mobile daalo');
       if (pw.length < 6) return fail(res, 400, 'Password kam se kam 6 akshar ka rakho');
       const exists = await sql`SELECT id FROM users WHERE mobile = ${mobile}`;
       if (exists.length) return fail(res, 409, 'Is mobile se account pehle se hai. Login karo.');
-      const rows = await sql`INSERT INTO users (name, mobile, email, password_hash, role)
-        VALUES (${name}, ${mobile}, ${email || null}, ${L.hashPassword(pw)}, 'customer')
+      const rows = await sql`INSERT INTO users (name, mobile, email, password_hash, role, status)
+        VALUES (${name}, ${mobile}, ${email || null}, ${L.hashPassword(pw)}, ${role}, ${status})
         RETURNING id, name, mobile, email, role, status`;
+      if (role === 'operator') {
+        // Approval tak token nahi milta; Super Admin ko notification jata hai.
+        await audit(sql, rows[0].id, 'operator_register', name + ' (' + mobile + ') approval pending');
+        const admins = await sql`SELECT id FROM users WHERE role = 'super_admin' AND status = 'active'`;
+        for (const a of admins) await notify(sql, a.id, 'Naya operator approval pending', name + ' • ' + mobile);
+        return ok(res, {
+          pending: true, user: publicUser(rows[0]),
+          message: 'Operator approval pending hai, Super Admin approve karega'
+        });
+      }
       return ok(res, { token: L.signToken(rows[0]), user: publicUser(rows[0]) });
     }
 
@@ -116,6 +187,10 @@ module.exports = async (req, res) => {
         L.loginFailed(key);
         return fail(res, 401, 'Mobile ya password galat hai');
       }
+      if (rows[0].status === 'pending')
+        return fail(res, 403, 'Operator approval pending hai, Super Admin approve karega');
+      if (rows[0].status === 'rejected')
+        return fail(res, 403, 'Operator application reject ho gayi hai. Admin se sampark karo.');
       if (rows[0].status !== 'active') return fail(res, 403, 'Account band (suspended) hai. Admin se sampark karo.');
       if (maintenance && rows[0].role !== 'super_admin') return fail(res, 503, 'Website maintenance me hai');
       L.loginOk(key);
@@ -129,8 +204,14 @@ module.exports = async (req, res) => {
       const docName = L.cleanText(body.doc_name, 120);
       if (name.length < 2 || !L.validMobile(mobile)) return fail(res, 400, 'Sahi naam aur 10-digit mobile daalo');
       if (L.containsSensitive(note)) return fail(res, 400, 'Note me PAN/Aadhaar number mat likho — hum ye kabhi nahi mangte');
-      const svc = await sql`SELECT slug FROM services WHERE slug = ${service} AND active = true`;
+      let svc;
+      try {
+        svc = await sql`SELECT slug, maintenance FROM services WHERE slug = ${service} AND active = true`;
+      } catch (e) { // migration se pehle maintenance column nahi hota
+        svc = await sql`SELECT slug FROM services WHERE slug = ${service} AND active = true`;
+      }
       if (!svc.length) return fail(res, 400, 'Ye seva abhi uplabdh nahi hai');
+      if (svc[0].maintenance) return fail(res, 503, 'Ye seva abhi maintenance me hai, thodi der baad try karo');
       const dup = await sql`SELECT ref FROM applications
         WHERE mobile = ${mobile} AND service = ${service}
           AND status NOT IN ('completed','rejected','cancelled')
@@ -164,6 +245,59 @@ module.exports = async (req, res) => {
       return ok(res, { application: rows[0], events });
     }
 
+    // Apna UPI system: customer UPI se payment karke UTR submit karta hai.
+    // Login ho ya na ho chalega, lekin application ref + wahi mobile match zaroori hai.
+    // Yahan application Paid NAHI hota — Super Admin verify kare tabhi Paid hoga.
+    if (action === 'payment_submit') {
+      const ref = L.cleanText(body.ref, 20).toUpperCase(), mobile = L.cleanText(body.mobile, 10);
+      const amount = Number(body.amount);
+      const utr = L.cleanText(body.utr, 40).toUpperCase().replace(/[\s-]/g, '');
+      const note = L.cleanText(body.note, 200);
+      if (!ref || !L.validMobile(mobile)) return fail(res, 400, 'Application ID aur wahi mobile daalo jo अनुरोध me diya tha');
+      if (!Number.isInteger(amount) || amount <= 0 || amount > 100000)
+        return fail(res, 400, 'Amount sahi rupees me daalo (1 se 100000 ke beech, poora number)');
+      if (!/^[A-Z0-9]{6,30}$/.test(utr)) return fail(res, 400, 'UTR sahi daalo (6-30 akshar/ank, bina space)');
+      if (L.containsSensitive(note)) return fail(res, 400, 'Note me PAN/Aadhaar number mat likho — hum ye kabhi nahi mangte');
+      const apps = await sql`SELECT * FROM applications WHERE ref = ${ref} AND mobile = ${mobile}`;
+      if (!apps.length) return fail(res, 404, 'Is ID aur mobile ka koi अनुरोध nahi mila — payment submit nahi hua');
+      if (apps[0].payment_status === 'paid') return fail(res, 409, 'Is अनुरोध ka payment pehle se Paid hai');
+      // Amount admin ke set service_charge se milna chahiye — kam/zyada rakam ka
+      // UTR submit nahi hoga. Pricing row hi na ho (purana setup) to ye check chhod do.
+      try {
+        const price = await sql`SELECT service_charge FROM pricing WHERE service = ${apps[0].service}`;
+        if (price.length) {
+          const charge = Number(price[0].service_charge) || 0;
+          if (charge <= 0) return fail(res, 400, 'Is seva ka koi service charge nahi hai — payment ki zaroorat nahi');
+          if (amount !== charge)
+            return fail(res, 400, 'Amount ₹' + charge + ' hona chahiye (is seva ka service charge). Sahi rakam ka UTR submit karo, ya madad ke liye ticket banao.');
+        }
+      } catch (e) { if (!/pricing|relation/i.test(String(e && e.message))) throw e; }
+      const dup = await sql`SELECT id FROM payments WHERE utr = ${utr}`;
+      if (dup.length) return fail(res, 409, 'Ye UTR pehle se submit hai. Dobara mat bhejo, verification ka intezaar karo.');
+      const me = await currentUser(sql, req);
+      let customerId = (me && (me.id === apps[0].customer_id || me.mobile === mobile)) ? me.id : apps[0].customer_id;
+      if (!customerId) { // guest payment: usi mobile ka account ho to usse jod do (notification ke liye)
+        const owner = await sql`SELECT id FROM users WHERE mobile = ${mobile}`;
+        if (owner.length) customerId = owner[0].id;
+      }
+      const name = L.cleanText(body.name, 60) || apps[0].name;
+      let rows;
+      try {
+        rows = await sql`INSERT INTO payments (application_id, ref, customer_id, name, mobile, amount, utr, status, note)
+          VALUES (${apps[0].id}, ${ref}, ${customerId || null}, ${name}, ${mobile}, ${amount}, ${utr}, 'submitted', ${note})
+          RETURNING id, ref, amount, utr, status, created_at`;
+      } catch (e) {
+        if (/duplicate|unique/i.test(String(e && e.message))) return fail(res, 409, 'Ye UTR pehle se submit hai.');
+        throw e;
+      }
+      const admins = await sql`SELECT id FROM users WHERE role = 'super_admin' AND status = 'active'`;
+      for (const a of admins) await notify(sql, a.id, 'Naya payment verification pending', ref + ' • ₹' + amount + ' • UTR ' + utr);
+      return ok(res, {
+        payment: withInvoice(rows[0]),
+        message: 'Payment submit ho gaya. Super Admin verify karega, tabhi Paid dikhega.'
+      });
+    }
+
     if (action === 'ticket_create') {
       const name = L.cleanText(body.name, 60), mobile = L.cleanText(body.mobile, 10);
       const subject = L.cleanText(body.subject, 120), message = L.cleanText(body.message, 1000);
@@ -194,6 +328,64 @@ module.exports = async (req, res) => {
       const rows = await sql`SELECT id, subject, message, reply, status, created_at FROM support_tickets
         WHERE customer_id = ${me.id} OR mobile = ${me.mobile} ORDER BY created_at DESC`;
       return ok(res, { tickets: rows });
+    }
+
+    if (action === 'my_payments') {
+      const rows = await sql`SELECT id, application_id, ref, name, mobile, amount, utr, status, note, created_at, verified_at
+        FROM payments WHERE customer_id = ${me.id} OR mobile = ${me.mobile}
+        ORDER BY created_at DESC LIMIT 100`;
+      return ok(res, { payments: rows.map(withInvoice) });
+    }
+
+    // Refund request: sirf apne Paid payment par, ek samay par ek khuli request.
+    // Paisa wapas bhejna admin haath se karega (UPI par), yahan sirf request दर्ज hoti hai.
+    if (action === 'refund_request_create') {
+      const paymentId = parseInt(body.payment_id, 10);
+      const ref = L.cleanText(body.ref, 20).toUpperCase();
+      const reason = L.cleanText(body.reason, 500);
+      if (reason.length < 5) return fail(res, 400, 'Refund ka kaaran likho (kam se kam 5 akshar)');
+      if (L.containsSensitive(reason)) return fail(res, 400, 'Kaaran me PAN/Aadhaar number mat likho — hum ye kabhi nahi mangte');
+      const pays = paymentId
+        ? await sql`SELECT * FROM payments WHERE id = ${paymentId}
+            AND (customer_id = ${me.id} OR mobile = ${me.mobile})`
+        : await sql`SELECT * FROM payments WHERE ref = ${ref} AND status = 'paid'
+            AND (customer_id = ${me.id} OR mobile = ${me.mobile})
+            ORDER BY created_at DESC LIMIT 1`;
+      if (!pays.length) return fail(res, 404, 'Aapka ye payment nahi mila');
+      const pay = pays[0];
+      if (pay.status !== 'paid')
+        return fail(res, 409, 'Refund request sirf Paid (verified) payment par ho sakti hai');
+      let rows;
+      try {
+        const open = await sql`SELECT id FROM refund_requests
+          WHERE payment_id = ${pay.id} AND status IN ('requested','approved')`;
+        if (open.length) return fail(res, 409, 'Is payment ki refund request pehle se khuli hai');
+        rows = await sql`INSERT INTO refund_requests
+            (payment_id, application_id, ref, customer_id, name, mobile, amount, reason)
+          VALUES (${pay.id}, ${pay.application_id}, ${pay.ref}, ${me.id}, ${me.name},
+            ${me.mobile}, ${pay.amount}, ${reason})
+          RETURNING id, payment_id, ref, amount, reason, status, created_at`;
+      } catch (e) {
+        if (/refund_requests|relation/i.test(String(e && e.message)))
+          return fail(res, 503, 'Refund setup abhi baaki hai. Admin: Neon me refund_requests wala SQL chalao (README dekho).');
+        throw e;
+      }
+      const admins = await sql`SELECT id FROM users WHERE role = 'super_admin' AND status = 'active'`;
+      for (const a of admins) await notify(sql, a.id, 'Nayi refund request', pay.ref + ' • ₹' + pay.amount);
+      await audit(sql, me.id, 'refund_request', pay.ref + ' ₹' + pay.amount);
+      return ok(res, { refund: rows[0], message: 'Refund request mil gayi. Super Admin jaanch karke jawab dega.' });
+    }
+
+    if (action === 'my_refund_requests') {
+      try {
+        const rows = await sql`SELECT id, payment_id, ref, amount, reason, status, admin_note,
+            created_at, decided_at
+          FROM refund_requests WHERE customer_id = ${me.id} OR mobile = ${me.mobile}
+          ORDER BY created_at DESC LIMIT 50`;
+        return ok(res, { refunds: rows });
+      } catch (e) { // table setup se pehle dashboard toote nahi
+        return ok(res, { refunds: [], setup_needed: true });
+      }
     }
 
     // ---------- OPERATOR ----------
@@ -239,8 +431,15 @@ module.exports = async (req, res) => {
           completed: await c(sql`SELECT COUNT(*)::int AS c FROM applications WHERE status = 'completed'`),
           open_tickets: await c(sql`SELECT COUNT(*)::int AS c FROM support_tickets WHERE status = 'open'`),
           paid: await c(sql`SELECT COUNT(*)::int AS c FROM applications WHERE payment_status = 'paid'`),
+          pending_operators: await c(sql`SELECT COUNT(*)::int AS c FROM users WHERE role = 'operator' AND status = 'pending'`),
           maintenance
         };
+        try { // payments table migration se pehle na ho to overview toote nahi
+          data.submitted_payments = await c(sql`SELECT COUNT(*)::int AS c FROM payments WHERE status = 'submitted'`);
+        } catch (e) { data.submitted_payments = 0; }
+        try { // refund_requests migration se pehle na ho to overview toote nahi
+          data.pending_refunds = await c(sql`SELECT COUNT(*)::int AS c FROM refund_requests WHERE status = 'requested'`);
+        } catch (e) { data.pending_refunds = 0; }
         const byService = await sql`SELECT service, COUNT(*)::int AS c FROM applications GROUP BY service ORDER BY c DESC`;
         const byStatus = await sql`SELECT status, COUNT(*)::int AS c FROM applications GROUP BY status`;
         return ok(res, { overview: data, by_service: byService, by_status: byStatus });
@@ -251,6 +450,32 @@ module.exports = async (req, res) => {
         const rows = await sql`SELECT id, name, mobile, email, role, status, created_at FROM users
           WHERE role = ${role} ORDER BY created_at DESC LIMIT 300`;
         return ok(res, { users: rows });
+      }
+
+      if (action === 'admin_pending_operators') {
+        const rows = await sql`SELECT id, name, mobile, email, role, status, created_at FROM users
+          WHERE role = 'operator' AND status = 'pending' ORDER BY created_at ASC LIMIT 300`;
+        return ok(res, { operators: rows });
+      }
+
+      if (action === 'admin_operator_decide') {
+        const id = parseInt(body.id, 10), decision = L.cleanText(body.decision, 20).toLowerCase();
+        if (!id || !['approve', 'reject'].includes(decision))
+          return fail(res, 400, 'Operator chuno aur decision approve ya reject bhejo');
+        const target = await sql`SELECT * FROM users WHERE id = ${id} AND role = 'operator'`;
+        if (!target.length) return fail(res, 404, 'Operator nahi mila');
+        if (target[0].status !== 'pending')
+          return fail(res, 409, 'Ye operator pending nahi hai (status: ' + target[0].status + ')');
+        const newStatus = decision === 'approve' ? 'active' : 'rejected';
+        const rows = await sql`UPDATE users SET status = ${newStatus}
+          WHERE id = ${id} AND role = 'operator' AND status = 'pending'
+          RETURNING id, name, mobile, email, role, status`;
+        if (!rows.length) return fail(res, 409, 'Ye operator pending nahi hai');
+        await audit(sql, me.id, 'operator_decide',
+          target[0].name + ' (' + target[0].mobile + ') → ' + decision + ' (' + newStatus + ')');
+        await notify(sql, id, decision === 'approve' ? 'Operator account approve ho gaya' : 'Operator application reject ho gayi',
+          decision === 'approve' ? 'Ab aap login kar sakte hain.' : 'Admin se sampark karo.');
+        return ok(res, { user: publicUser(rows[0]) });
       }
 
       if (action === 'admin_user_status') {
@@ -317,6 +542,54 @@ module.exports = async (req, res) => {
         return ok(res, { services: await sql`SELECT * FROM services ORDER BY id` });
       }
 
+      // Service Control: active/category/provider/maintenance/pricing ek saath.
+      // Jo field bheja hi nahi, wo purana hi rehta hai.
+      if (action === 'admin_service_update') {
+        const slug = L.cleanText(body.slug, 40);
+        if (!slug) return fail(res, 400, 'Service slug bhejo');
+        const found = await sql`SELECT * FROM services WHERE slug = ${slug}`;
+        if (!found.length) return fail(res, 404, 'Service nahi mili');
+        const cur = found[0];
+        const active = body.active === undefined ? cur.active : parseBool(body.active);
+        const maintenanceSvc = body.maintenance === undefined ? !!cur.maintenance : parseBool(body.maintenance);
+        if (active === undefined || maintenanceSvc === undefined)
+          return fail(res, 400, 'active/maintenance true ya false bhejo');
+        const category = body.category === undefined
+          ? (cur.category || 'application') : L.cleanText(body.category, 40).toLowerCase();
+        if (!/^[a-z0-9_-]{1,40}$/.test(category)) return fail(res, 400, 'Category sahi bhejo (chhote akshar, ank, - ya _)');
+        const provider = body.provider === undefined ? (cur.provider || 'native') : L.cleanText(body.provider, 30).toLowerCase();
+        if (!SERVICE_PROVIDERS.includes(provider))
+          return fail(res, 400, 'Provider sirf native, official_link ya api_pending ho sakta hai');
+        let charge = null;
+        if (body.service_charge !== undefined) {
+          charge = Number(body.service_charge);
+          if (!Number.isInteger(charge) || charge < 0 || charge > 100000)
+            return fail(res, 400, 'Service charge sahi rupees me bhejo (0 se 100000, poora number)');
+        }
+        await sql`UPDATE services SET active = ${active}, category = ${category},
+          provider = ${provider}, maintenance = ${maintenanceSvc} WHERE slug = ${slug}`;
+        if (charge !== null && body.official_fee_note !== undefined) {
+          const note = L.cleanText(body.official_fee_note, 200);
+          await sql`INSERT INTO pricing (service, official_fee_note, service_charge)
+            VALUES (${slug}, ${note}, ${charge})
+            ON CONFLICT (service) DO UPDATE SET service_charge = ${charge}, official_fee_note = ${note}`;
+        } else if (charge !== null) {
+          await sql`INSERT INTO pricing (service, service_charge) VALUES (${slug}, ${charge})
+            ON CONFLICT (service) DO UPDATE SET service_charge = ${charge}`;
+        } else if (body.official_fee_note !== undefined) {
+          const note = L.cleanText(body.official_fee_note, 200);
+          await sql`INSERT INTO pricing (service, official_fee_note) VALUES (${slug}, ${note})
+            ON CONFLICT (service) DO UPDATE SET official_fee_note = ${note}`;
+        }
+        await audit(sql, me.id, 'service_update',
+          slug + ' active=' + active + ' category=' + category + ' provider=' + provider +
+          ' maintenance=' + maintenanceSvc + (charge === null ? '' : ' charge=₹' + charge));
+        return ok(res, {
+          services: await sql`SELECT * FROM services ORDER BY id`,
+          pricing: await sql`SELECT * FROM pricing ORDER BY id`
+        });
+      }
+
       if (action === 'admin_pricing') {
         return ok(res, { pricing: await sql`SELECT * FROM pricing ORDER BY id` });
       }
@@ -327,6 +600,86 @@ module.exports = async (req, res) => {
         await sql`UPDATE pricing SET service_charge = ${charge}, official_fee_note = ${note} WHERE service = ${service}`;
         await audit(sql, me.id, 'pricing_update', service + ' charge=₹' + charge);
         return ok(res, { pricing: await sql`SELECT * FROM pricing ORDER BY id` });
+      }
+
+      // ---- Payment (apna UPI + YouPI gateway config) ----
+      // YouPI API key yahan nahi aati: wo api_keys me provider 'youpi' se encrypted rehti hai.
+      // Card detail kabhi nahi li jati; Paid sirf Super Admin verify se hota hai.
+      if (action === 'admin_payment_settings') {
+        const upiId = L.cleanText(body.upi_id, 80);
+        const upiName = L.cleanText(body.upi_name, 80);
+        const gatewayUrl = L.cleanText(body.gateway_url, 500);
+        const gatewayEnabled = parseBool(body.gateway_enabled);
+        if (gatewayEnabled === undefined) return fail(res, 400, 'gateway_enabled true ya false bhejo');
+        if (upiId && !/^[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}[A-Za-z0-9.-]*$/.test(upiId))
+          return fail(res, 400, 'UPI ID sahi bhejo (jaise naam@okhdfcbank)');
+        if (gatewayUrl) {
+          let parsed = null;
+          try { parsed = new URL(gatewayUrl); } catch (e) { parsed = null; }
+          if (!parsed || parsed.protocol !== 'https:' || !parsed.hostname.includes('.'))
+            return fail(res, 400, 'Gateway URL sirf sahi https link rakho');
+        }
+        if (gatewayEnabled && !gatewayUrl)
+          return fail(res, 400, 'Gateway on karne se pehle gateway_url daalo');
+        await setSetting(sql, 'upi_id', upiId);
+        await setSetting(sql, 'upi_name', upiName);
+        await setSetting(sql, 'gateway_url', gatewayUrl);
+        await setSetting(sql, 'gateway_enabled', gatewayEnabled ? 'on' : 'off');
+        await audit(sql, me.id, 'payment_settings',
+          'upi_id=' + (upiId || '-') + ' gateway=' + (gatewayEnabled ? 'on' : 'off') +
+          (gatewayUrl ? ' url=' + gatewayUrl : ''));
+        return ok(res, await paymentConfig(sql));
+      }
+
+      if (action === 'admin_payments') {
+        const status = L.cleanText(body.status, 20).toLowerCase();
+        if (status && !PAYMENT_RECORD_STATUSES.includes(status))
+          return fail(res, 400, 'Status filter sirf submitted, paid ya rejected ho sakta hai');
+        const rows = await sql`SELECT p.*, a.service AS application_service,
+            a.status AS application_status, a.payment_status AS application_payment_status
+          FROM payments p LEFT JOIN applications a ON a.id = p.application_id
+          WHERE (${status} = '' OR p.status = ${status})
+          ORDER BY p.created_at DESC LIMIT 300`;
+        const countRows = await sql`SELECT status, COUNT(*)::int AS c FROM payments GROUP BY status`;
+        const counts = { submitted: 0, paid: 0, rejected: 0 };
+        for (const r of countRows) if (counts[r.status] !== undefined) counts[r.status] = r.c;
+        return ok(res, { payments: rows.map(withInvoice), counts });
+      }
+
+      if (action === 'admin_payment_verify') {
+        const id = parseInt(body.id, 10), decision = L.cleanText(body.decision, 20).toLowerCase();
+        if (!id || !['paid', 'rejected'].includes(decision))
+          return fail(res, 400, 'Payment chuno aur decision paid ya rejected bhejo');
+        const found = await sql`SELECT * FROM payments WHERE id = ${id}`;
+        if (!found.length) return fail(res, 404, 'Payment nahi mila');
+        if (found[0].status !== 'submitted')
+          return fail(res, 409, 'Ye payment pehle se ' + found[0].status + ' hai');
+        const rows = await sql`UPDATE payments SET status = ${decision},
+            verified_by = ${me.id}, verified_at = now()
+          WHERE id = ${id} AND status = 'submitted' RETURNING *`;
+        if (!rows.length) return fail(res, 409, 'Ye payment pehle se decide ho chuka hai');
+        const pay = rows[0];
+        if (decision === 'paid' && pay.application_id) {
+          await sql`UPDATE applications SET payment_status = 'paid', updated_at = now()
+            WHERE id = ${pay.application_id}`;
+          await sql`INSERT INTO application_events (application_id, event, detail, actor_id)
+            VALUES (${pay.application_id}, 'payment_paid', ${'Payment confirm ho gaya • ₹' + pay.amount}, ${me.id})`;
+        } else if (decision === 'rejected' && pay.application_id) {
+          // Application payment_status 'pending' hi rehta hai, taaki sahi UTR se dobara submit ho sake.
+          await sql`INSERT INTO application_events (application_id, event, detail, actor_id)
+            VALUES (${pay.application_id}, 'payment_rejected', 'Payment verify nahi hua — sahi UTR ke saath dobara submit karo', ${me.id})`;
+        }
+        let notifyUserId = pay.customer_id;
+        if (!notifyUserId) { // purani guest payment: mobile se account dhoondho
+          const owner = await sql`SELECT id FROM users WHERE mobile = ${pay.mobile}`;
+          if (owner.length) notifyUserId = owner[0].id;
+        }
+        await notify(sql, notifyUserId,
+          decision === 'paid' ? 'Payment confirm ho gaya' : 'Payment verify nahi hua',
+          pay.ref + ' • ₹' + pay.amount + (decision === 'paid' ? ' • Paid' : ' • sahi UTR ke saath dobara submit karo'));
+        await audit(sql, me.id, 'payment_verify',
+          '#' + id + ' ' + pay.ref + ' ₹' + pay.amount + ' UTR ' + pay.utr + ' → ' + decision);
+        return ok(res, { payment: pay });
       }
 
       if (action === 'admin_tickets') {
@@ -413,6 +766,104 @@ module.exports = async (req, res) => {
         if (!rows.length) return fail(res, 404, 'News nahi mili');
         await audit(sql, me.id, 'news_delete', '#' + id + ' ' + rows[0].title);
         return ok(res, {});
+      }
+
+      // ---- Refund requests: list + decide (paisa admin haath se UPI par bhejega) ----
+      if (action === 'admin_refund_requests') {
+        const status = L.cleanText(body.status, 20).toLowerCase();
+        if (status && !REFUND_STATUSES.includes(status))
+          return fail(res, 400, 'Status filter sirf requested, approved, rejected ya refunded ho sakta hai');
+        try {
+          const rows = await sql`SELECT r.*, p.utr AS payment_utr, p.status AS payment_status
+            FROM refund_requests r LEFT JOIN payments p ON p.id = r.payment_id
+            WHERE (${status} = '' OR r.status = ${status})
+            ORDER BY r.created_at DESC LIMIT 300`;
+          const countRows = await sql`SELECT status, COUNT(*)::int AS c FROM refund_requests GROUP BY status`;
+          const counts = { requested: 0, approved: 0, rejected: 0, refunded: 0 };
+          for (const r of countRows) if (counts[r.status] !== undefined) counts[r.status] = r.c;
+          return ok(res, { refunds: rows, counts });
+        } catch (e) {
+          if (/refund_requests|relation/i.test(String(e && e.message)))
+            return fail(res, 503, 'Refund setup abhi baaki hai. Neon me refund_requests wala SQL chalao (README dekho).');
+          throw e;
+        }
+      }
+      if (action === 'admin_refund_decide') {
+        const id = parseInt(body.id, 10);
+        const decision = L.cleanText(body.decision, 20).toLowerCase();
+        const note = L.cleanText(body.admin_note, 300);
+        if (!id || !['approved', 'rejected', 'refunded'].includes(decision))
+          return fail(res, 400, 'Refund request chuno aur decision approved, rejected ya refunded bhejo');
+        let found;
+        try { found = await sql`SELECT * FROM refund_requests WHERE id = ${id}`; }
+        catch (e) {
+          if (/refund_requests|relation/i.test(String(e && e.message)))
+            return fail(res, 503, 'Refund setup abhi baaki hai. Neon me refund_requests wala SQL chalao (README dekho).');
+          throw e;
+        }
+        if (!found.length) return fail(res, 404, 'Refund request nahi mili');
+        if (['rejected', 'refunded'].includes(found[0].status))
+          return fail(res, 409, 'Ye refund request pehle se ' + found[0].status + ' hai');
+        const rows = await sql`UPDATE refund_requests SET status = ${decision},
+            admin_note = ${note}, decided_by = ${me.id}, decided_at = now(), updated_at = now()
+          WHERE id = ${id} AND status IN ('requested','approved') RETURNING *`;
+        if (!rows.length) return fail(res, 409, 'Ye refund request pehle se decide ho chuki hai');
+        const refund = rows[0];
+        if (decision === 'refunded' && refund.application_id) {
+          await sql`UPDATE applications SET payment_status = 'refunded', updated_at = now()
+            WHERE id = ${refund.application_id}`;
+          await sql`INSERT INTO application_events (application_id, event, detail, actor_id)
+            VALUES (${refund.application_id}, 'payment_refunded',
+              ${'Service charge refund ho gaya • ₹' + refund.amount}, ${me.id})`;
+        }
+        await notify(sql, refund.customer_id, 'Refund request ka jawab',
+          refund.ref + ' • ₹' + refund.amount + ' • ' + decision + (note ? ' • ' + note : ''));
+        await audit(sql, me.id, 'refund_decide', '#' + id + ' ' + refund.ref + ' ₹' + refund.amount + ' → ' + decision);
+        return ok(res, { refund });
+      }
+
+      // ---- Provider / Architecture status: key hai ya nahi, key kabhi bahar nahi ----
+      // api_keys se sirf maujudgi dekhi jaati hai; decrypted key sirf server memory
+      // me providerStatus ko jaati hai aur jawab me sirf Pending/Configured aata hai.
+      if (action === 'admin_provider_status') {
+        const keyRows = await sql`SELECT provider, key_encrypted FROM api_keys
+          WHERE provider IN ('utiitsl', 'protean', 'youpi')`;
+        const configs = { utiitsl: null, protean: null };
+        let youpiKey = false;
+        for (const r of keyRows) {
+          let plain = '';
+          try { plain = L.decryptText(r.key_encrypted) || ''; } catch (e) { plain = ''; }
+          if (!plain) continue;
+          if (r.provider === 'youpi') youpiKey = true;
+          else configs[r.provider] = { apiKey: plain };
+        }
+        const labels = { utiitsl: 'UTIITSL', protean: 'Protean' };
+        const providers = providerStatus(configs).map(p => ({
+          provider: p.provider,
+          label: labels[p.provider] || p.provider,
+          status: p.status === 'configured' ? 'Configured' : 'Pending',
+          configured: p.status === 'configured',
+          implementation: 'Pending — authorized API key/permission aur official documentation chahiye'
+        }));
+        const conf = await paymentConfig(sql);
+        const panSevaPayActive = !!String(conf.upi_id || '').trim();
+        const youpiConfigured = !!(conf.gateway_enabled && conf.gateway_url) || youpiKey;
+        const architecture = [
+          { part: 'Native PAN Tools', status: 'Active', note: 'Fee calculator, document checker, eligibility, form assistant, PAN format, AO code, centers' },
+          { part: 'Application Wizard', status: 'Active', note: 'Assistance request form + tracking ID' },
+          { part: 'Internal Backend (api/index.js)', status: 'Active', note: 'Vercel Serverless Function' },
+          { part: 'PostgreSQL (Neon)', status: 'Active', note: 'Database jawab de raha hai' },
+          { part: 'Application Tracking', status: 'Active', note: 'Tracking ID + mobile se timeline' },
+          { part: 'PAN Seva Pay (UPI checkout)', status: panSevaPayActive ? 'Active' : 'Pending',
+            note: panSevaPayActive ? 'UPI ID set hai — QR/deep-link checkout + UTR verification'
+              : 'Payment Manager me UPI ID lagao, tab Active hoga' },
+          { part: 'Authorized Provider Adapter (UTIITSL/Protean)', status: 'Pending',
+            note: 'integrations/pan-providers taiyaar hai; authorized key/permission + official documentation baaki' },
+          { part: 'YouPI Gateway (optional adapter)', status: youpiConfigured ? 'Optional / Configured' : 'Optional / Pending',
+            note: 'gateway_url set ho to checkout me option dikhta hai; Paid phir bhi admin verify se' }
+        ];
+        return ok(res, { providers, architecture,
+          youpi: { status: youpiConfigured ? 'Configured' : 'Pending', configured: youpiConfigured } });
       }
 
       // ---- API Keys: sirf Super Admin, encrypted store, masked list ----
