@@ -65,7 +65,11 @@ const ICON_PATHS = {
   news: '<path d="M4 22h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V9"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8z"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
-  building: '<rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/>'
+  building: '<rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/>',
+  wallet: '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+  tool: '<path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  receipt: '<path d="M5 2h14v20l-2.3-1.6L14.4 22l-2.4-1.6L9.6 22l-2.3-1.6L5 22z"/><path d="M9 7h6M9 11h6M9 15h4"/>'
 };
 function icon(name) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -518,13 +522,53 @@ function setSession(token, user) {
   try { token ? localStorage.setItem("panSevaToken", token) : localStorage.removeItem("panSevaToken"); } catch (e) {}
   renderHeader();
 }
-function pricingOf(apiId) {
-  return SITE.pricing.find(p => p.service === apiId) ||
-    { official_fee_note: t(B("आधिकारिक पोर्टल पर वर्तमान फीस देखें", "See current fee on the official portal")), service_charge: 0 };
+function svcMetaByApi(apiId) {
+  const def = SERVICES.find(x => x.api === apiId) || svcById(apiId);
+  return SITE.services.find(x => x.slug === apiId || (def && x.slug === def.id)) || null;
 }
+function svcMeta(s) { return svcMetaByApi(s.api); }
+function truthy(v) { return v === true || v === 1 || v === "1" || v === "on" || v === "true"; }
+function pricingOf(apiId) {
+  const base = SITE.pricing.find(p => p.service === apiId) ||
+    { official_fee_note: t(B("आधिकारिक पोर्टल पर वर्तमान फीस देखें", "See current fee on the official portal")), service_charge: 0 };
+  const meta = svcMetaByApi(apiId);
+  const charge = meta && meta.service_charge != null ? Number(meta.service_charge) : Number(base.service_charge || 0);
+  return Object.assign({}, base, { service_charge: isNaN(charge) ? 0 : charge });
+}
+function chargeOf(s) { return pricingOf(s.api).service_charge; }
 function isActiveService(apiId) {
-  const s = SITE.services.find(x => x.slug === apiId);
-  return s ? !!s.active : true;
+  const m = svcMetaByApi(apiId);
+  return m ? truthy(m.active) || m.active == null : true;
+}
+function isMaintService(apiId) {
+  const m = svcMetaByApi(apiId);
+  return m ? truthy(m.maintenance) : false;
+}
+const CATEGORY_LABEL = {
+  application: B("PAN Application", "PAN Application"),
+  verification: B("Verification", "Verification"),
+  tools: B("Free Tools", "Free Tools")
+};
+function categoryOf(s) {
+  const m = svcMeta(s);
+  const raw = String((m && m.category) || "").toLowerCase();
+  /* 'epan' slug Instant e-PAN (application) aur e-PAN Download (verification)
+     dono ke liye hai — download hamesha verification me dikhega. Purani DB me
+     category 'pan' ho to neeche id-wali mapping se sahi category milti hai. */
+  if (s.id === "epan-download" && (raw === "" || raw === "pan" || raw.includes("applic"))) return "verification";
+  if (raw.includes("verif")) return "verification";
+  if (raw.includes("tool")) return "tools";
+  if (raw.includes("applic")) return "application";
+  return ["pan-status", "pan-verification", "epan-download", "pan-aadhaar"].includes(s.id) ? "verification" : "application";
+}
+const PROVIDER_LABEL = {
+  native: B("हमारी सहायता", "Our Assistance"),
+  official_link: B("आधिकारिक लिंक", "Official Link"),
+  api_pending: B("API जल्द आ रहा है", "API Coming Soon")
+};
+function providerOf(s) {
+  const m = svcMeta(s);
+  return (m && PROVIDER_LABEL[m.provider]) ? m.provider : "native";
 }
 async function loadNews() {
   if (NEWS_CACHE) return NEWS_CACHE;
@@ -570,6 +614,10 @@ function menuData() {
       { href: "/information/faq", icon: "help", label: "FAQ", desc: t(B("आम सवालों के जवाब", "Answers to common questions")) }
     ] },
     { label: t(UI.other), narrow: true, items: [
+      { href: "/tools", icon: "tool", label: t(B("Free PAN Tools", "Free PAN Tools")), desc: t(B("Document checker, eligibility, form assistant आदि — मुफ़्त", "Document checker, eligibility, form assistant etc. — free")) },
+      { href: "/tools/document-checker", icon: "doc", label: t(B("Document Checker", "Document Checker")), desc: t(B("सेवा अनुसार दस्तावेज़ सूची", "Document list by service")) },
+      { href: "/tools/pan-format-validator", icon: "shield", label: t(B("PAN Format Validator", "PAN Format Validator")), desc: t(B("सिर्फ़ format जाँच, browser में ही", "Format check only, in your browser")) },
+      { href: "/account?mode=register&role=operator", icon: "user", label: t(B("Operator Register", "Operator Register")), desc: t(B("Super Admin approval के बाद dashboard", "Dashboard after Super Admin approval")) },
       { href: "/services/pan-aadhaar", icon: "link", label: t(B("PAN-Aadhaar Guide", "PAN-Aadhaar Guide")), desc: t(B("Link स्थिति और प्रक्रिया", "Link status and process")) },
       { href: "/information/ao-code", icon: "code", label: t(B("AO Code Guide", "AO Code Guide")), desc: t(B("Assessing Officer code कैसे चुनें", "How to choose the AO code")) },
       { href: "/information/centers", icon: "pin", label: t(B("Center Locator Guide", "Center Locator Guide")), desc: t(B("अधिकृत सेवा केंद्र खोजें", "Find authorised service centers")) },
@@ -669,6 +717,7 @@ function renderFooter() {
         ["https://www.incometax.gov.in", "Income Tax e-Filing ↗"],
         ["https://tinpan.proteantech.in", "Protean (NSDL) ↗"],
         ["https://www.pan.utiitsl.com", "UTIITSL ↗"],
+        ["/tools", t(B("Free PAN Tools", "Free PAN Tools"))],
         ["/information/ao-code", t(B("AO Code गाइड", "AO Code Guide"))],
         ["/information/centers", t(B("सेवा केंद्र गाइड", "Center Guide"))]
       ]) +
@@ -699,11 +748,20 @@ function sectionHead(eyebrow, title, sub, center) {
 }
 function serviceCard(s) {
   const off = !isActiveService(s.api);
-  return '<article class="service-card"><div class="service-ic">' + icon(s.icon) + "</div><h3>" + esc(t(s.title)) +
-    "</h3><p>" + esc(t(s.short)) + '</p><div class="card-actions">' +
+  const maint = isMaintService(s.api);
+  const charge = chargeOf(s);
+  const searchText = (t(s.title) + " " + s.title.hi + " " + s.title.en + " " + t(s.short) + " " + s.id).toLowerCase();
+  return '<article class="service-card glass" data-search="' + esc(searchText) + '"><div class="service-ic">' + icon(s.icon) + "</div><h3>" + esc(t(s.title)) +
+    "</h3><p>" + esc(t(s.short)) + '</p><div class="badge-row">' +
+    '<span class="status">' + esc(t(CATEGORY_LABEL[categoryOf(s)])) + "</span>" +
+    '<span class="status">' + esc(t(PROVIDER_LABEL[providerOf(s)])) + "</span>" +
+    (maint ? '<span class="status pending">🛠️ ' + esc(t(B("Maintenance में है", "Under Maintenance"))) + "</span>" : "") +
     (off ? '<span class="status rejected">' + esc(t(UI.closed)) + "</span>" : "") +
+    '<span class="status ' + (charge > 0 ? "" : "done") + '">' +
+    esc(charge > 0 ? t(UI.serviceCharge) + " ₹" + charge : t(B("कोई सेवा शुल्क नहीं", "No service charge"))) + "</span>" +
+    '</div><div class="card-actions">' +
     '<a class="btn ghost small" href="/services/' + s.id + '">' + esc(t(UI.viewDetails)) + "</a>" +
-    (off ? "" : '<a class="btn primary small" href="/apply?service=' + s.id + '">' + esc(t(UI.getHelp)) + "</a>") +
+    (off || maint ? "" : '<a class="btn primary small" href="/apply?service=' + s.id + '">' + esc(t(UI.getHelp)) + "</a>") +
     "</div></article>";
 }
 function faqHtml(list) {
@@ -778,6 +836,11 @@ function homeHtml() {
     esc(t(B("यह स्वतंत्र सहायता वेबसाइट है — Income Tax Department या किसी सरकारी विभाग की आधिकारिक वेबसाइट नहीं है। PAN केवल अधिकृत माध्यमों (Protean / UTIITSL / e-Filing) से जारी होता है।",
             "This is an independent assistance website — not the official website of the Income Tax Department or any government department. PAN is issued only through authorised channels (Protean / UTIITSL / e-Filing)."))) +
     "</div></div>" +
+  '<section class="stats-strip"><div class="wrap stats-grid">' +
+    [[SERVICES.length, B("PAN सेवाएँ", "PAN Services")], [TOOLS.length, B("Free Tools", "Free Tools")],
+     [3, B("आधिकारिक पोर्टल लिंक", "Official Portal Links")], [2, B("भाषाएँ — हिंदी + English", "Languages — Hindi + English")]]
+    .map(x => '<div class="stat glass"><b data-count="' + x[0] + '">0</b>' + esc(t(x[1])) + "</div>").join("") +
+  "</div></section>" +
   '<section class="section"><div class="wrap">' +
     sectionHead(t(B("Quick Services", "Quick Services")), t(B("सबसे ज़्यादा उपयोग होने वाली सेवाएँ", "Most Used Services")),
       t(B("एक क्लिक में सही जानकारी और आधिकारिक लिंक तक पहुँचें।", "Reach the right information and official links in one click.")), true) +
@@ -816,6 +879,13 @@ function homeHtml() {
             "Indian individual — Form 93, Indian entity — Form 94, foreign individual — Form 95, foreign entity — Form 96, individual correction — CR-01, non-individual correction — CR-02. Always confirm finally on the official portal."))) +
     "</div></div></section>" +
   '<section class="section"><div class="wrap">' +
+    sectionHead(t(B("Free PAN Tools", "Free PAN Tools")), t(B("मुफ़्त PAN Tools — बिना खाता, बिना शुल्क", "Free PAN Tools — No Account, No Charge")),
+      t(B("Document checker, eligibility, form assistant, format validator और checklist — सब browser में, कोई PAN नंबर नहीं माँगा जाता।",
+          "Document checker, eligibility, form assistant, format validator and checklist — all in your browser, no PAN number asked."))) +
+    '<div class="grid">' + TOOLS.map(toolCard).join("") + "</div>" +
+    '<p class="mt"><a class="btn ghost small" href="/tools">' + esc(t(B("सभी Free Tools देखें", "View All Free Tools"))) + " →</a></p>" +
+    "</div></section>" +
+  '<section class="section alt"><div class="wrap">' +
     sectionHead("FAQ", t(UI.faq), "") + faqHtml(FAQS) +
     '<p class="mt"><a class="btn ghost small" href="/information/faq">' + esc(t(B("सभी सवाल देखें", "View All Questions"))) + " →</a></p>" +
     "</div></section>" + ctaBand();
@@ -825,6 +895,7 @@ function homeHtml() {
 function servicePageHtml(s) {
   const p = pricingOf(s.api);
   const off = !isActiveService(s.api);
+  const maint = isMaintService(s.api);
   return pageHero([["/", t(UI.home)], ["/services", t(UI.services)], [null, t(s.title)]], t(s.title), t(s.short)) +
   '<section class="page-body"><div class="wrap two-col"><div>' +
     '<div class="panel"><div class="fact-grid">' +
@@ -832,7 +903,13 @@ function servicePageHtml(s) {
       '<div class="fact"><small>' + esc(t(UI.serviceCharge)) + "</small><b>" +
         (p.service_charge > 0 ? "₹" + esc(p.service_charge) : esc(t(UI.free))) + "</b></div>" +
       '<div class="fact"><small>' + esc(t(B("आधिकारिक फीस", "Official Fee"))) + "</small><b>" + esc(p.official_fee_note) + "</b></div>" +
+      '<div class="fact"><small>' + esc(t(B("श्रेणी / माध्यम", "Category / Provider"))) + "</small><b>" +
+        esc(t(CATEGORY_LABEL[categoryOf(s)])) + " • " + esc(t(PROVIDER_LABEL[providerOf(s)])) + "</b></div>" +
     "</div>" +
+    (maint ? '<div class="notice warn">🛠️ ' + esc(t(B("यह सेवा अभी maintenance में है — नए अनुरोध थोड़ी देर के लिए बंद हैं। बाकी सेवाएँ सामान्य चल रही हैं।",
+        "This service is under maintenance — new requests are paused briefly. Other services are running normally."))) + "</div>" : "") +
+    (providerOf(s) === "api_pending" ? '<div class="notice warn">🔌 ' + esc(t(B("इस सेवा का API माध्यम जल्द आ रहा है — तब तक आधिकारिक पोर्टल लिंक से स्वयं करें या सहायता अनुरोध भेजें।",
+        "The API route for this service is coming soon — meanwhile use the official portal link yourself or send an assistance request."))) + "</div>" : "") +
     "<h2>" + esc(t(UI.who)) + "</h2><p>" + esc(t(s.who)) + "</p>" +
     "<h2>" + esc(t(UI.form)) + "</h2><p>" + esc(t(s.form)) + "</p>" +
     '<div class="notice warn">ℹ️ ' + esc(t(UI.finalNote)) + "</div></div>" +
@@ -847,19 +924,55 @@ function servicePageHtml(s) {
   "</div><div>" + sideCta() +
     '<div class="panel mt"><h3>' + esc(t(UI.officialLinks)) + "</h3>" + officialLinkList(s.links) +
     (off ? '<p class="mt"><span class="status rejected">' + esc(t(UI.closed)) + "</span></p>"
+         : maint ? '<p class="mt"><span class="status pending">🛠️ ' + esc(t(B("Maintenance में है", "Under Maintenance"))) + "</span></p>"
          : '<p class="mt"><a class="btn primary" href="/apply?service=' + s.id + '">' + esc(t(UI.applyBtn)) + "</a></p>") +
     "</div></div></div></section>" + ctaBand();
 }
 function servicesIndexHtml() {
+  const cats = ["application", "verification", "tools"];
+  const sectionFor = cat => {
+    const cards = cat === "tools"
+      ? TOOLS.map(toolCard).join("")
+      : SERVICES.filter(x => categoryOf(x) === cat).map(serviceCard).join("");
+    if (!cards) return "";
+    return '<div class="svc-cat" data-cat="' + cat + '"><h2 class="cat-head">' +
+      esc(t(CATEGORY_LABEL[cat])) + '</h2><div class="grid">' + cards + "</div></div>";
+  };
   return pageHero([["/", t(UI.home)], [null, t(UI.services)]],
-    t(B("सभी PAN सेवाएँ", "All PAN Services")),
-    t(B("नया PAN से लेकर PAN-Aadhaar link तक — हर सेवा की जानकारी, दस्तावेज़ और आधिकारिक लिंक।",
-        "From new PAN to PAN-Aadhaar linking — information, documents and official links for every service."))) +
-  '<section class="page-body"><div class="wrap"><div class="grid">' + SERVICES.map(serviceCard).join("") +
-  '</div><div class="notice warn mt">⚠️ ' +
+    t(B("Services Center — सभी PAN सेवाएँ व Free Tools", "Services Center — All PAN Services & Free Tools")),
+    t(B("खोजें, श्रेणी चुनें और सही सेवा या मुफ़्त tool तक पहुँचें। Maintenance वाली सेवा पर badge दिखेगा — बाकी सेवाएँ चलती रहेंगी।",
+        "Search, pick a category and reach the right service or free tool. Services under maintenance carry a badge — the rest keep running."))) +
+  '<section class="page-body"><div class="wrap">' +
+    '<div class="search-bar glass"><span class="search-ic">' + icon("search") + "</span>" +
+    '<input id="svcSearch" type="search" autocomplete="off" placeholder="' +
+    esc(t(B("सेवा खोजें — जैसे नया PAN, correction, status, tool…", "Search services — e.g. new PAN, correction, status, tool…"))) +
+    '" aria-label="' + esc(t(B("सेवा खोजें", "Search services"))) + '"></div>' +
+    '<p id="svcNoResult" class="muted hidden">' + esc(t(B("कोई सेवा नहीं मिली — दूसरा शब्द आज़माएँ।", "No service found — try another word."))) + "</p>" +
+    cats.map(sectionFor).join("") +
+  '<div class="notice warn mt">⚠️ ' +
   esc(t(B("यह स्वतंत्र सहायता वेबसाइट है, सरकारी वेबसाइट नहीं, और PAN जारी नहीं करती। आवेदन केवल अधिकृत पोर्टल पर होता है।",
           "This is an independent assistance website, not a government website, and does not issue PAN. Applications happen only on authorised portals."))) +
   "</div></div></section>" + ctaBand();
+}
+function bindServicesSearch() {
+  const input = $("#svcSearch");
+  if (!input) return;
+  input.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    let visible = 0;
+    $$(".svc-cat").forEach(sec => {
+      let secVisible = 0;
+      $$("[data-search]", sec).forEach(card => {
+        const show = !q || card.dataset.search.includes(q);
+        card.classList.toggle("hidden", !show);
+        if (show) secVisible++;
+      });
+      sec.classList.toggle("hidden", secVisible === 0);
+      visible += secVisible;
+    });
+    const nr = $("#svcNoResult");
+    if (nr) nr.classList.toggle("hidden", visible !== 0);
+  });
 }
 
 /* ---------- Generic content page ---------- */
@@ -962,7 +1075,7 @@ function updatesPageHtml() {
 
 /* ---------- Apply / Track / Contact pages ---------- */
 function applyPageHtml(preset) {
-  const opts = SERVICES.filter(s => isActiveService(s.api)).map(s =>
+  const opts = SERVICES.filter(s => isActiveService(s.api) && !isMaintService(s.api)).map(s =>
     '<option value="' + s.id + '"' + (s.id === preset ? " selected" : "") + ">" +
     esc(t(s.title)) + "</option>").join("");
   return pageHero([["/", t(UI.home)], [null, t(UI.applyBtn)]],
@@ -1048,6 +1161,14 @@ async function submitApply(ev) {
       " <b>" + esc(out.ref) + "</b> — " +
       esc(t(B("इसे नोट कर लें, ट्रैकिंग में काम आएगी।", "note it down for tracking."))) +
       ' <a href="/support/track-request">' + esc(t(UI.trackBtn)) + "</a>";
+    const charge = s ? chargeOf(s) : 0;
+    if (charge > 0) {
+      msg.innerHTML += ' <a class="btn primary small" href="/pay?ref=' + encodeURIComponent(out.ref) +
+        "&service=" + encodeURIComponent(s.id) + '">' +
+        esc(t(B("सेवा शुल्क ₹" + charge + " का भुगतान करें", "Pay service charge ₹" + charge))) + "</a>";
+    } else {
+      msg.innerHTML += " " + esc(t(B("इस सेवा का कोई सेवा शुल्क नहीं है।", "There is no service charge for this service.")));
+    }
     msg.className = "msg ok";
     toast(t(B("अनुरोध भेजा गया: ", "Request sent: ")) + out.ref);
     f.reset(); gotoStep(1); applyServiceNote();
@@ -1144,34 +1265,82 @@ function accountPageHtml() {
 /* ---------- Account: login / register / setup ---------- */
 function authFormHtml(mode) {
   const setup = mode === "setup";
-  return '<form id="authForm" class="form" data-mode="' + mode + '">' +
-    "<h3>" + (setup ? "🛡️ पहला Super Admin बनाएँ (केवल पहली बार)" : mode === "register" ? "📝 नया खाता बनाएँ" : "🔐 Login करें") + "</h3>" +
-    (mode !== "login" ? '<label>पूरा नाम *<input name="name" required maxlength="60" autocomplete="name"></label>' : "") +
-    '<label>मोबाइल नंबर *<input name="mobile" required maxlength="10" inputmode="numeric" autocomplete="tel"></label>' +
-    (mode !== "login" ? '<label>Email (वैकल्पिक)<input name="email" type="email" maxlength="120" autocomplete="email"></label>' : "") +
+  const wantRole = new URLSearchParams(location.search).get("role") === "operator" ? "operator" : "customer";
+  const roleCards = mode === "register" ?
+    '<fieldset class="role-choice"><legend>' + esc(t(B("आप किस रूप में register कर रहे हैं? *", "Registering as? *"))) + "</legend>" +
+    '<div class="role-grid">' +
+    '<label class="role-card"><input type="radio" name="role" value="customer"' + (wantRole === "customer" ? " checked" : "") + ">" +
+      '<span class="role-ic">' + icon("user") + "</span><b>" +
+      esc(t(B("Customer के रूप में register", "Register as Customer"))) + "</b><span>" +
+      esc(t(B("अपने PAN सहायता अनुरोध, भुगतान और टिकट देखें। खाता तुरंत चालू होगा।",
+              "See your PAN assistance requests, payments and tickets. Account activates immediately."))) + "</span></label>" +
+    '<label class="role-card"><input type="radio" name="role" value="operator"' + (wantRole === "operator" ? " checked" : "") + ">" +
+      '<span class="role-ic">' + icon("tool") + "</span><b>" +
+      esc(t(B("Operator के रूप में register", "Register as Operator"))) + "</b><span>" +
+      esc(t(B("ग्राहकों के अनुरोध संभालने के लिए। Super Admin approval के बाद ही dashboard खुलेगा — approval से पहले login नहीं होगा।",
+              "To handle customer requests. The dashboard opens only after Super Admin approval — no login before approval."))) + "</span></label>" +
+    "</div></fieldset>" : "";
+  return '<form id="authForm" class="form glass" data-mode="' + mode + '">' +
+    "<h3>" + (setup ? "🛡️ पहला Super Admin बनाएँ (केवल पहली बार)"
+      : mode === "register" ? esc(t(B("📝 नया खाता बनाएँ", "📝 Create Account")))
+      : esc(t(B("🔐 Login करें", "🔐 Login")))) + "</h3>" +
+    roleCards +
+    (mode !== "login" ? '<label>' + esc(t(B("पूरा नाम *", "Full name *"))) + '<input name="name" required maxlength="60" autocomplete="name"></label>' : "") +
+    '<label>' + esc(t(B("मोबाइल नंबर *", "Mobile number *"))) + '<input name="mobile" required maxlength="10" inputmode="numeric" autocomplete="tel"></label>' +
+    (mode !== "login" ? '<label>Email (' + esc(t(B("वैकल्पिक", "optional"))) + ')<input name="email" type="email" maxlength="120" autocomplete="email"></label>' : "") +
     '<label>Password *<input name="password" type="password" required minlength="' + (setup ? 8 : 6) + '" autocomplete="' + (mode === "login" ? "current-password" : "new-password") + '"></label>' +
-    '<button class="btn primary" type="submit">' + (setup ? "Super Admin बनाएँ" : mode === "register" ? "खाता बनाएँ" : "Login") + "</button>" +
+    '<button class="btn primary" type="submit">' + (setup ? "Super Admin बनाएँ"
+      : mode === "register" ? esc(t(B("खाता बनाएँ", "Create Account"))) : "Login") + "</button>" +
     '<p id="authMsg" class="msg" role="status"></p>' +
     (setup ? '<p class="muted">Super Admin बनते ही ये setup अपने-आप बंद हो जाएगा।</p>' :
       '<p class="muted">' + (mode === "login"
-        ? 'खाता नहीं है? <a href="/account?mode=register" data-auth="register">नया खाता बनाएँ</a>'
-        : 'खाता है? <a href="/account" data-auth="login">Login करें</a>') + "</p>") +
+        ? esc(t(B("खाता नहीं है?", "No account?"))) + ' <a href="/account?mode=register" data-auth="register">' + esc(t(B("नया खाता बनाएँ", "Create account"))) + "</a>"
+        : esc(t(B("खाता है?", "Have an account?"))) + ' <a href="/account" data-auth="login">Login ' + esc(t(B("करें", ""))) + "</a>") + "</p>") +
     "</form>";
 }
 async function submitAuth(ev) {
   ev.preventDefault();
   const f = ev.target, mode = f.dataset.mode, msg = $("#authMsg");
-  msg.textContent = "कृपया रुकें…"; msg.className = "msg";
+  msg.textContent = t(B("कृपया रुकें…", "Please wait…")); msg.className = "msg";
+  const role = f.role ? f.role.value : "customer";
   try {
     const action = mode === "setup" ? "setup_admin" : mode;
-    const out = await api(action, {
+    const payload = {
       name: f.name ? f.name.value.trim() : "", mobile: f.mobile.value.trim(),
       email: f.email ? f.email.value.trim() : "", password: f.password.value
-    });
+    };
+    if (mode === "register") payload.role = role;
+    const out = await api(action, payload);
+    if (!out.token) {
+      /* Operator register: pending approval, token nahi milta */
+      msg.innerHTML = "⏳ " + esc(out.message || t(B(
+        "Operator खाता बन गया है और Super Admin approval की प्रतीक्षा में है। Approval मिलते ही इसी मोबाइल और password से login कर सकेंगे।",
+        "Your operator account is created and waiting for Super Admin approval. Once approved, log in with the same mobile and password."))) +
+        ' <a href="/account" data-auth="login">Login</a>';
+      msg.className = "msg ok";
+      toast(t(B("Approval प्रतीक्षित है", "Approval pending")));
+      return;
+    }
     setSession(out.token, out.user);
-    toast("स्वागत है, " + out.user.name + "!");
+    toast(t(B("स्वागत है, ", "Welcome, ")) + out.user.name + "!");
     renderAccount();
-  } catch (e) { msg.textContent = "❌ " + e.message; msg.className = "msg err"; }
+  } catch (e) {
+    const m = String(e.message || "");
+    if (/pending|approval|approve|प्रतीक्षा|अनुमोदन/i.test(m)) {
+      msg.innerHTML = "⏳ " + esc(t(B(
+        "आपका Operator खाता अभी Super Admin approval की प्रतीक्षा में है, इसलिए login अभी नहीं होगा। Approval मिलते ही इसी मोबाइल और password से login करें। यदि देर हो तो सहायता टिकट बनाएँ।",
+        "Your operator account is still waiting for Super Admin approval, so login is not possible yet. Once approved, log in with the same mobile and password. If it takes long, create a support ticket."))) +
+        "<br><small>" + esc(m) + "</small>";
+    } else if (/reject/i.test(m)) {
+      msg.innerHTML = "❌ " + esc(t(B(
+        "आपका Operator अनुरोध Super Admin ने अस्वीकार कर दिया है। जानकारी के लिए सहायता टिकट बनाएँ।",
+        "Your operator request was rejected by the Super Admin. Create a support ticket for details."))) +
+        "<br><small>" + esc(m) + "</small>";
+    } else {
+      msg.textContent = "❌ " + m;
+    }
+    msg.className = "msg err";
+  }
 }
 function logout() { setSession("", null); renderAccount(); toast("Logout हो गया"); }
 async function renderAccount() {
@@ -1199,20 +1368,118 @@ async function renderAccount() {
 
 /* ---------- Customer dashboard ---------- */
 async function renderCustomer() {
-  const [apps, tickets] = await Promise.all([api("my_applications"), api("my_tickets")]);
+  const [apps, tickets, pays, refundsOut] = await Promise.all([
+    api("my_applications"), api("my_tickets"),
+    api("my_payments").catch(() => ({ payments: [] })),
+    api("my_refund_requests").catch(() => ({ refunds: [] }))
+  ]);
+  const myRefunds = refundsOut.refunds || [];
+  const openRefundFor = payId => myRefunds.find(r => String(r.payment_id) === String(payId) &&
+    (r.status === "requested" || r.status === "approved"));
+  const refundBadgeC = st => st === "refunded" ? '<span class="status done">Refunded ✓</span>'
+    : st === "rejected" ? '<span class="status rejected">Refund Rejected</span>'
+    : st === "approved" ? '<span class="status">Refund Approved</span>'
+    : '<span class="status pending">⏳ Refund Requested</span>';
+  const payments = pays.payments || pays.items || [];
+  const payFor = ref => payments.find(p => String(p.ref) === String(ref));
+  const payCell = a => {
+    const def = SERVICES.find(x => x.api === a.service) || svcById(a.service);
+    const charge = def ? chargeOf(def) : 0;
+    const p = payFor(a.ref);
+    if (a.payment_status === "paid" || (p && p.status === "paid")) {
+      return '<span class="status done">' + esc(t(B("Paid ✓", "Paid ✓"))) + '</span> ' +
+        '<a class="btn ghost small" href="/receipt?ref=' + encodeURIComponent(a.ref) + '">' +
+        esc(t(B("रसीद", "Receipt"))) + "</a>";
+    }
+    if (charge <= 0) return '<span class="status done">' + esc(t(B("कोई शुल्क नहीं", "No charge"))) + "</span>";
+    if (p && (p.status === "submitted" || p.status === "pending" || p.status === "verification_pending")) {
+      return '<span class="status pending">⏳ ' + esc(t(B("Verification pending", "Verification pending"))) + "</span>";
+    }
+    return '<a class="btn primary small" href="/pay?ref=' + encodeURIComponent(a.ref) +
+      "&service=" + encodeURIComponent(def ? def.id : a.service) + '">💳 ' +
+      esc(t(B("Pay ₹" + charge, "Pay ₹" + charge))) + "</a>" +
+      (p && p.status === "rejected" ? ' <span class="status rejected">' + esc(t(B("पिछला भुगतान अस्वीकृत", "Last payment rejected"))) + "</span>" : "");
+  };
   $("#dashArea").innerHTML =
-    "<h3>📋 मेरे अनुरोध</h3>" + (apps.applications.length ?
-      '<div class="table-wrap"><table><thead><tr><th>ID</th><th>सेवा</th><th>स्थिति</th><th>भुगतान</th><th>तारीख</th></tr></thead><tbody>' +
+    "<h3>📋 " + esc(t(B("मेरे अनुरोध", "My Requests"))) + "</h3>" + (apps.applications.length ?
+      '<div class="table-wrap"><table><thead><tr><th>ID</th><th>' + esc(t(B("सेवा", "Service"))) + "</th><th>" +
+      esc(t(B("स्थिति", "Status"))) + "</th><th>" + esc(t(B("भुगतान", "Payment"))) + "</th><th>" +
+      esc(t(B("तारीख", "Date"))) + "</th></tr></thead><tbody>" +
       apps.applications.map(a => "<tr><td><b>" + esc(a.ref) + "</b></td><td>" + esc(serviceTitle(a.service)) + "</td><td>" +
-        statusBadge(a.status) + "</td><td>" + esc(a.payment_status) + "</td><td>" + esc(fmtDate(a.created_at)) + "</td></tr>").join("") +
-      "</tbody></table></div>" : '<p class="muted">अभी कोई अनुरोध नहीं। <a href="/apply">पहला अनुरोध भेजें</a></p>') +
-    "<h3>🔔 सूचनाएँ</h3>" + (apps.notifications.length ?
-      apps.notifications.map(n => '<div class="card mb"><b>' + esc(n.title) + "</b> — " + esc(n.body) +
-        "<br><small class='muted'>" + esc(fmtDate(n.created_at)) + "</small></div>").join("") : '<p class="muted">कोई सूचना नहीं</p>') +
-    "<h3>🎫 मेरे टिकट</h3>" + (tickets.tickets.length ?
-      tickets.tickets.map(tk => '<div class="card mb"><b>' + esc(tk.subject) + '</b> <span class="status">' + esc(tk.status) +
-        "</span><p>" + esc(tk.message) + "</p>" + (tk.reply ? "<p><b>जवाब:</b> " + esc(tk.reply) + "</p>" : "") + "</div>").join("") :
-      '<p class="muted">कोई टिकट नहीं</p>');
+        statusBadge(a.status) + "</td><td>" + payCell(a) + "</td><td>" + esc(fmtDate(a.created_at)) + "</td></tr>").join("") +
+      "</tbody></table></div>" : '<p class="muted">' + esc(t(B("अभी कोई अनुरोध नहीं।", "No requests yet."))) + ' <a href="/apply">' + esc(t(B("पहला अनुरोध भेजें", "Send your first request"))) + "</a></p>") +
+    "<h3>💳 " + esc(t(B("मेरे भुगतान", "My Payments"))) + "</h3>" + (payments.length ?
+      '<div class="table-wrap"><table><thead><tr><th>Application ID</th><th>' + esc(t(B("राशि", "Amount"))) +
+      "</th><th>UTR</th><th>" + esc(t(B("स्थिति", "Status"))) + "</th><th>" + esc(t(B("तारीख", "Date"))) + "</th><th></th></tr></thead><tbody>" +
+      payments.map(p => "<tr><td><b>" + esc(p.ref) + "</b>" +
+        (p.invoice_no ? "<br><small>" + esc(p.invoice_no) + "</small>" : "") +
+        "</td><td>₹" + esc(p.amount) + "</td><td>" +
+        esc(maskUtr(p.utr)) + "</td><td>" + paymentBadge(p.status) + "</td><td>" + esc(fmtDate(p.created_at)) + "</td><td>" +
+        (p.status === "paid" ? '<a class="btn ghost small" href="/receipt?ref=' + encodeURIComponent(p.ref) + '">' +
+          esc(t(B("रसीद / Invoice", "Receipt / Invoice"))) + "</a> " +
+          (openRefundFor(p.id) ? refundBadgeC(openRefundFor(p.id).status)
+            : '<button class="btn ghost small" type="button" data-refund-pay="' + esc(p.id) +
+              '" data-refund-ref="' + esc(p.ref) + '">↩️ ' +
+              esc(t(B("Refund माँगें", "Request Refund"))) + "</button>")
+          : "") + "</td></tr>").join("") +
+      "</tbody></table></div>" +
+      '<p class="muted">' + esc(t(B("Paid तभी दिखेगा जब Super Admin UTR की जाँच करके verify करेगा।",
+        "Paid shows only after the Super Admin verifies your UTR."))) + "</p>"
+      : '<p class="muted">' + esc(t(B("अभी कोई भुगतान दर्ज नहीं है।", "No payments recorded yet."))) + "</p>") +
+    '<form id="refundForm" class="form glass mt hidden"><h4>↩️ ' +
+    esc(t(B("Refund Request", "Refund Request"))) + ' — <span id="refundForRef"></span></h4>' +
+    "<p class='muted'>" + esc(t(B(
+      "Refund sirf hamare service charge ka hota hai, sarkari fees ka nahi. Kaaran likhein — Super Admin jaanch karke jawab dega, paisa UPI par wapas bheja jayega.",
+      "Refunds are only for our service charge, not government fees. Write the reason — the Super Admin will review and reply, and the money is returned by UPI."))) + "</p>" +
+    '<input type="hidden" name="payment_id" value="">' +
+    "<label>" + esc(t(B("Refund ka kaaran *", "Reason for refund *"))) +
+    '<textarea name="reason" required maxlength="500" rows="3"></textarea></label>' +
+    '<div class="row-btns"><button class="btn primary" type="submit">' +
+    esc(t(B("Refund Request Bhejein", "Send Refund Request"))) + "</button>" +
+    '<button class="btn ghost" type="button" id="refundCancel">' + esc(t(B("Radd karein", "Cancel"))) + "</button></div>" +
+    '<p id="refundMsg" class="msg" role="status"></p></form>' +
+    (myRefunds.length
+      ? "<h3>↩️ " + esc(t(B("Meri Refund Requests", "My Refund Requests"))) + "</h3>" +
+        myRefunds.map(r => '<div class="card glass mb"><b>' + esc(r.ref) + "</b> • ₹" + esc(r.amount) +
+          " " + refundBadgeC(r.status) + "<p>" + esc(r.reason || "") + "</p>" +
+          (r.admin_note ? "<p><b>Admin:</b> " + esc(r.admin_note) + "</p>" : "") +
+          "<small class='muted'>" + esc(fmtDate(r.created_at)) + "</small></div>").join("")
+      : "") +
+    "<h3>🔔 " + esc(t(B("सूचनाएँ", "Notifications"))) + "</h3>" + (apps.notifications.length ?
+      apps.notifications.map(n => '<div class="card glass mb"><b>' + esc(n.title) + "</b> — " + esc(n.body) +
+        "<br><small class='muted'>" + esc(fmtDate(n.created_at)) + "</small></div>").join("") :
+      '<p class="muted">' + esc(t(B("कोई सूचना नहीं", "No notifications"))) + "</p>") +
+    "<h3>🎫 " + esc(t(B("मेरे टिकट", "My Tickets"))) + "</h3>" + (tickets.tickets.length ?
+      tickets.tickets.map(tk => '<div class="card glass mb"><b>' + esc(tk.subject) + '</b> <span class="status">' + esc(tk.status) +
+        "</span><p>" + esc(tk.message) + "</p>" + (tk.reply ? "<p><b>" + esc(t(B("जवाब:", "Reply:"))) + "</b> " + esc(tk.reply) + "</p>" : "") + "</div>").join("") :
+      '<p class="muted">' + esc(t(B("कोई टिकट नहीं", "No tickets"))) + "</p>");
+  const refundForm = $("#refundForm");
+  $$("[data-refund-pay]").forEach(b => b.addEventListener("click", () => {
+    if (!refundForm) return;
+    refundForm.elements.namedItem("payment_id").value = b.dataset.refundPay;
+    $("#refundForRef").textContent = b.dataset.refundRef;
+    refundForm.classList.remove("hidden");
+    refundForm.scrollIntoView({ behavior: "smooth" });
+    refundForm.elements.namedItem("reason").focus();
+  }));
+  if (refundForm) {
+    $("#refundCancel").addEventListener("click", () => refundForm.classList.add("hidden"));
+    refundForm.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const msg = $("#refundMsg");
+      const reason = refundForm.elements.namedItem("reason").value.trim();
+      if (reason.length < 5) {
+        msg.textContent = "❌ " + t(B("Refund ka kaaran likhein", "Write the reason for the refund"));
+        msg.className = "msg err"; return;
+      }
+      msg.textContent = t(B("Bhej rahe hain…", "Sending…")); msg.className = "msg";
+      try {
+        await api("refund_request_create", { payment_id: refundForm.elements.namedItem("payment_id").value, reason });
+        toast(t(B("Refund request bhej di gayi", "Refund request sent")));
+        renderCustomer();
+      } catch (e) { msg.textContent = "❌ " + e.message; msg.className = "msg err"; }
+    });
+  }
 }
 
 /* ---------- Operator dashboard ---------- */
@@ -1221,9 +1488,9 @@ async function renderOperator() {
   const rows = out.applications;
   const pending = rows.filter(a => ["received", "documents_pending", "under_review"].includes(a.status)).length;
   $("#dashArea").innerHTML =
-    '<div class="stat-grid"><div class="stat"><b>' + rows.length + "</b>कुल काम</div>" +
-    '<div class="stat"><b>' + pending + "</b>Pending</div>" +
-    '<div class="stat"><b>' + rows.filter(a => a.status === "completed").length + "</b>पूर्ण</div></div>" +
+    '<div class="stat-grid"><div class="stat glass"><b data-count="' + rows.length + '">' + rows.length + "</b>कुल काम</div>" +
+    '<div class="stat glass"><b data-count="' + pending + '">' + pending + "</b>Pending</div>" +
+    '<div class="stat glass"><b data-count="' + rows.filter(a => a.status === "completed").length + '">' + rows.filter(a => a.status === "completed").length + "</b>पूर्ण</div></div>" +
     '<div class="table-wrap"><table><thead><tr><th>ID</th><th>ग्राहक</th><th>सेवा</th><th>स्थिति बदलें</th><th>Operator</th></tr></thead><tbody>' +
     rows.map(a => "<tr><td><b>" + esc(a.ref) + "</b><br><small>" + esc(fmtDate(a.created_at)) + "</small></td><td>" +
       esc(a.name) + "<br>" + esc(maskMobile(a.mobile)) + (a.note ? "<br><small>" + esc(a.note) + "</small>" : "") +
@@ -1232,6 +1499,7 @@ async function renderOperator() {
       '</select></td><td>' + esc(a.operator_name || "—") + "</td></tr>").join("") +
     "</tbody></table></div>" +
     '<p class="muted">स्थिति बदलते ही ग्राहक को सूचना जाएगी। असली PAN जारी होने का दावा तभी करें जब अधिकृत पोर्टल से पुष्टि मिले।</p>';
+  initCountUp();
   $$("[data-op-status]").forEach(sel => sel.addEventListener("change", async () => {
     try { await api("op_status", { id: sel.dataset.opStatus, status: sel.value }); toast("स्थिति बदल गई"); }
     catch (e) { toast("❌ " + e.message); renderOperator(); }
@@ -1245,7 +1513,7 @@ const ADMIN_MODULES = [
   ["documents", "📁 Document Center"], ["payments", "💳 Payment Manager"], ["refunds", "↩️ Refund Manager"],
   ["support", "🎫 Support Center"], ["notifications", "🔔 Notifications"], ["cms", "📝 CMS"],
   ["news", "📰 News / Updates"], ["seo", "🔎 SEO Manager"], ["reports", "📥 Reports"], ["analytics", "📈 Analytics"],
-  ["apikeys", "🔑 API Keys"], ["security", "🛡️ Security / Audit"], ["settings", "⚙️ System Settings"]
+  ["apikeys", "🔑 API / Integration"], ["security", "🛡️ Security / Audit"], ["settings", "⚙️ System Settings"]
 ];
 let adminModule = "overview";
 let OPERATORS_CACHE = [];
@@ -1257,12 +1525,13 @@ async function renderAdmin() {
     '</aside><div class="admin-main" id="adminMain"><p class="muted">' + esc(t(UI.loading)) + "</p></div></div>";
   $$(".admin-item").forEach(b => b.addEventListener("click", () => { adminModule = b.dataset.module; renderAdmin(); }));
   const main = $("#adminMain");
-  try { await ADMIN_VIEWS[adminModule](main); }
+  try { await ADMIN_VIEWS[adminModule](main); initCountUp(); }
   catch (e) { main.innerHTML = "<p class='msg err'>❌ " + esc(e.message) + "</p>"; }
 }
 function statCards(items) {
   return '<div class="stat-grid">' + items.map(i =>
-    '<div class="stat"><b>' + esc(i[0]) + "</b>" + esc(i[1]) + "</div>").join("") + "</div>";
+    '<div class="stat glass"><b' + (/^\d+$/.test(String(i[0])) ? ' data-count="' + esc(i[0]) + '"' : "") + ">" +
+    esc(i[0]) + "</b>" + esc(i[1]) + "</div>").join("") + "</div>";
 }
 function needKeyNote(what, provider) {
   return '<div class="notice">🔌 <b>' + esc(what) + '</b> अभी चालू नहीं है। Super Admin <b>API Keys</b> module में <b>' +
@@ -1274,7 +1543,9 @@ const ADMIN_VIEWS = {
     main.innerHTML = "<h3>📊 Overview</h3>" + statCards([
       [o.customers, "Customers"], [o.operators, "Operators"], [o.applications, "कुल Applications"],
       [o.today, "आज के"], [o.pending, "Pending"], [o.completed, "पूर्ण"],
-      [o.open_tickets, "खुले टिकट"], [o.paid, "Paid (भुगतान दर्ज)"]
+      [o.open_tickets, "खुले टिकट"], [o.paid, "Paid (भुगतान दर्ज)"],
+      [o.pending_operators || 0, "⏳ Pending Operator"], [o.submitted_payments || 0, "⏳ Payment Verification"],
+      [o.pending_refunds || 0, "↩️ Refund Request"]
     ]) + (o.maintenance ? '<p class="msg err">🛠️ Maintenance Mode चालू है</p>' : "") +
     '<h4>🔍 Global Search</h4><form id="adminSearch" class="inline-form"><input name="q" placeholder="नाम / मोबाइल / Application ID" required><button class="btn primary small" type="submit">खोजें</button></form><div id="searchResult"></div>';
     $("#adminSearch").addEventListener("submit", async ev => {
@@ -1297,19 +1568,44 @@ const ADMIN_VIEWS = {
     bindUserStatus(main, "customers");
   },
   async operators(main) {
-    const out = await api("admin_operators");
+    const [out, pend] = await Promise.all([
+      api("admin_operators"),
+      api("admin_pending_operators").catch(e => ({ operators: [], error: e.message }))
+    ]);
     OPERATORS_CACHE = out.users;
-    main.innerHTML = "<h3>🧑‍💼 Operators (" + out.users.length + ')</h3><div class="table-wrap"><table><thead><tr><th>नाम</th><th>मोबाइल</th><th>स्थिति</th><th>कार्रवाई</th></tr></thead><tbody>' +
+    const pending = pend.operators || pend.users || pend.pending || [];
+    main.innerHTML =
+      "<h3>⏳ Pending Operator (" + pending.length + ")</h3>" +
+      '<p class="muted">Operator के रूप में register करने वालों का dashboard तभी खुलेगा जब आप यहाँ Approve करेंगे। Reject करने पर वह login नहीं कर सकेगा।</p>' +
+      (pend.error ? '<div class="notice warn">⚙️ Pending operator backend अभी तैयार नहीं है: ' + esc(pend.error) + "</div>" :
+      pending.length ? pending.map(u =>
+        '<div class="card glass mb"><div class="news-row"><div><b>' + esc(u.name) + "</b> • " + esc(maskMobile(u.mobile)) +
+        (u.email ? " • " + esc(u.email) : "") +
+        '<br><small class="muted">Register: ' + esc(fmtDate(u.created_at)) + ' • <span class="status pending">Approval प्रतीक्षित</span></small></div>' +
+        '<div class="row-btns"><button class="btn primary small" type="button" data-op-decide="approve" data-op-id="' + esc(u.id) + '">✓ Approve</button>' +
+        '<button class="btn ghost small" type="button" data-op-decide="reject" data-op-id="' + esc(u.id) + '">✕ Reject</button></div></div></div>').join("")
+      : '<p class="muted">अभी कोई pending operator नहीं है।</p>') +
+      "<h3>🧑‍💼 Operators (" + out.users.length + ')</h3><div class="table-wrap"><table><thead><tr><th>नाम</th><th>मोबाइल</th><th>स्थिति</th><th>कार्रवाई</th></tr></thead><tbody>' +
       out.users.map(u => "<tr><td>" + esc(u.name) + "</td><td>" + esc(maskMobile(u.mobile)) + "</td><td>" + esc(u.status) +
         '</td><td><button class="btn ghost small" type="button" data-user-status="' + u.id + '" data-to="' +
         (u.status === "active" ? "suspended" : "active") + '">' + (u.status === "active" ? "Suspend" : "Activate") + "</button></td></tr>").join("") +
-      '</tbody></table></div><form id="opCreate" class="form mt"><h4>➕ नया Operator बनाएँ</h4>' +
+      '</tbody></table></div><form id="opCreate" class="form glass mt"><h4>➕ नया Operator बनाएँ (सीधे, बिना approval)</h4>' +
       '<label>नाम *<input name="name" required maxlength="60"></label>' +
       '<label>मोबाइल *<input name="mobile" required maxlength="10" inputmode="numeric"></label>' +
       '<label>Email<input name="email" type="email" maxlength="120"></label>' +
       '<label>Password *<input name="password" type="password" required minlength="6"></label>' +
       '<button class="btn primary" type="submit">Operator बनाएँ</button><p id="opMsg" class="msg"></p></form>';
     bindUserStatus(main, "operators");
+    $$("[data-op-decide]", main).forEach(b => b.addEventListener("click", async () => {
+      const decision = b.dataset.opDecide;
+      if (decision === "reject" && !confirm("इस operator अनुरोध को reject करें? वह login नहीं कर सकेगा।")) return;
+      b.disabled = true;
+      try {
+        await api("admin_operator_decide", { id: b.dataset.opId, decision });
+        toast(decision === "approve" ? "Operator approve हो गया — अब वह login कर सकता है" : "Operator अनुरोध reject हो गया");
+        renderAdmin();
+      } catch (e) { toast("❌ " + e.message); b.disabled = false; }
+    }));
     $("#opCreate").addEventListener("submit", async ev => {
       ev.preventDefault();
       const f = ev.target;
@@ -1354,14 +1650,52 @@ const ADMIN_VIEWS = {
   },
   async services(main) {
     const out = await api("admin_services");
-    main.innerHTML = "<h3>🛠️ Service Manager</h3>" + out.services.map(s =>
-      '<div class="card mb"><b>' + esc(s.name) + "</b> (" + esc(s.slug) + ") " +
-      (s.active ? '<span class="status done">चालू</span>' : '<span class="status rejected">बंद</span>') +
-      ' <button class="btn ghost small" type="button" data-toggle-service="' + esc(s.slug) + '">' +
-      (s.active ? "बंद करें" : "चालू करें") + "</button></div>").join("");
-    $$("[data-toggle-service]").forEach(b => b.addEventListener("click", async () => {
-      await api("admin_service_toggle", { slug: b.dataset.toggleService });
-      SITE = await api("status"); renderAdmin();
+    const list = out.services || [];
+    const catOptions = current => {
+      const known = [["application", "PAN Application"], ["verification", "Verification"], ["tools", "Free Tools"]];
+      const cur = String(current || "application");
+      if (!known.some(k => k[0] === cur)) known.unshift([cur, cur + " (वर्तमान)"]);
+      return known.map(k => '<option value="' + esc(k[0]) + '"' + (k[0] === cur ? " selected" : "") + ">" + esc(k[1]) + "</option>").join("");
+    };
+    const provOptions = current =>
+      [["native", "Native — हमारी सहायता"], ["official_link", "Official Link — आधिकारिक पोर्टल"], ["api_pending", "API Pending — जल्द आ रहा है"]]
+      .map(k => '<option value="' + k[0] + '"' + (k[0] === (current || "native") ? " selected" : "") + ">" + k[1] + "</option>").join("");
+    main.innerHTML = "<h3>🛠️ Service Control Center</h3>" +
+      '<p class="muted">हर सेवा अलग-अलग चालू/बंद, maintenance, श्रेणी, provider और सेवा शुल्क यहाँ से बदलें। एक सेवा बंद या maintenance में हो तो बाकी सेवाएँ सामान्य चलती रहेंगी। बदलाव website पर तुरंत दिखेगा।</p>' +
+      list.map(sv =>
+      '<form class="form glass svc-control mb" data-slug="' + esc(sv.slug) + '">' +
+        '<div class="news-row"><div><b>' + esc(sv.name || serviceTitle(sv.slug)) + "</b> (" + esc(sv.slug) + ") " +
+        (truthy(sv.active) || sv.active == null ? '<span class="status done">चालू</span>' : '<span class="status rejected">बंद</span>') +
+        (truthy(sv.maintenance) ? ' <span class="status pending">🛠️ Maintenance</span>' : "") +
+        '</div></div>' +
+        '<div class="control-grid">' +
+        '<label class="check"><input type="checkbox" name="active"' + ((truthy(sv.active) || sv.active == null) ? " checked" : "") + "> सेवा चालू (Enable)</label>" +
+        '<label class="check"><input type="checkbox" name="maintenance"' + (truthy(sv.maintenance) ? " checked" : "") + "> Maintenance mode</label>" +
+        '<label>श्रेणी (Category)<select name="category">' + catOptions(sv.category) + "</select></label>" +
+        '<label>Provider स्थिति<select name="provider">' + provOptions(sv.provider) + "</select></label>" +
+        '<label>सेवा शुल्क ₹ (0 = कोई शुल्क नहीं)<input name="service_charge" type="number" min="0" step="1" value="' +
+          esc(sv.service_charge != null ? sv.service_charge : pricingOf(sv.slug).service_charge) + '"></label>' +
+        "</div>" +
+        '<div class="row-btns"><button class="btn primary small" type="submit">Save करें</button>' +
+        '<span class="msg svc-msg" role="status"></span></div></form>').join("");
+    $$(".svc-control", main).forEach(f => f.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const msg = $(".svc-msg", f);
+      msg.textContent = "Save हो रहा है…"; msg.className = "msg svc-msg";
+      try {
+        await api("admin_service_update", {
+          slug: f.dataset.slug,
+          active: f.active.checked,
+          category: f.category.value,
+          provider: f.provider.value,
+          maintenance: f.maintenance.checked,
+          service_charge: Number(f.service_charge.value || 0)
+        });
+        SITE = await api("status"); applySiteBars();
+        msg.textContent = "✅ Save हो गया"; msg.className = "msg svc-msg ok";
+        toast("सेवा update हो गई: " + f.dataset.slug);
+        renderAdmin();
+      } catch (e) { msg.textContent = "❌ " + e.message; msg.className = "msg svc-msg err"; }
     }));
   },
   async pricing(main) {
@@ -1382,32 +1716,120 @@ const ADMIN_VIEWS = {
       '<p class="muted">अभी आवेदन में केवल फ़ाइल का नाम रखा जाता है — असली फ़ाइल अपलोड नहीं होती। PAN/Aadhaar की कॉपी तब तक न लें जब तक सुरक्षित private storage, सहमति और retention नीति तैयार न हो।</p>';
   },
   async payments(main) {
-    const [ov, apps] = await Promise.all([api("admin_overview"), api("admin_applications", {})]);
-    const rows = apps.applications || [];
-    const byPay = st => rows.filter(a => a.payment_status === st).length;
-    main.innerHTML = "<h3>💳 Payment Manager — भुगतान का हिसाब</h3>" + statCards([
-      [byPay("paid"), "Paid"], [byPay("pending"), "Pending"],
-      [byPay("failed"), "Failed"], [byPay("refunded"), "Refunded"],
-      [rows.length, "कुल Applications"]
-    ]) + needKeyNote("Online payment (UPI/Card)", "razorpay") +
-      '<p class="muted">Abhi bhugtan ki sthiti <b>Applications</b> module me haath se darj hoti hai (paid/pending/failed/refunded). Gateway key judne par server-side verification ke saath asli bhugtan chalu hoga. Neeche haal ke applications ka payment hisaab hai:</p>' +
-      '<div class="table-wrap"><table><thead><tr><th>ID / ग्राहक</th><th>सेवा</th><th>स्थिति</th><th>भुगतान</th><th>तारीख</th></tr></thead><tbody>' +
-      rows.slice(0, 25).map(a => "<tr><td><b>" + esc(a.ref) + "</b><br>" + esc(a.name) + " " + esc(maskMobile(a.mobile)) +
-        "</td><td>" + esc(serviceTitle(a.service)) + "</td><td>" + statusBadge(a.status) +
-        '</td><td><span class="status ' + (a.payment_status === "paid" ? "done" : a.payment_status === "pending" ? "pending" : "rejected") + '">' +
-        esc(a.payment_status) + "</span></td><td>" + esc(fmtDate(a.created_at)) + "</td></tr>").join("") +
-      "</tbody></table></div>";
+    const [cfg, pays] = await Promise.all([
+      api("payment_config").catch(e => ({ error: e.message })),
+      api("admin_payments").catch(e => ({ payments: [], error: e.message }))
+    ]);
+    const conf = cfg.config || cfg;
+    const rows = pays.payments || pays.items || [];
+    const bySt = st => rows.filter(p => p.status === st).length;
+    main.innerHTML = "<h3>💳 Payment Manager — UPI / Gateway Settings व Verification</h3>" +
+      statCards([
+        [(pays.counts && pays.counts.submitted != null) ? pays.counts.submitted
+          : bySt("submitted") + bySt("pending") + bySt("verification_pending"), "Verification Pending"],
+        [bySt("paid"), "Paid (Verified)"], [bySt("rejected"), "Rejected"], [rows.length, "कुल Payments"]
+      ]) +
+      '<div class="notice warn">⚠️ <b>Gateway / YouPI experimental है</b> — asal istemal se pehle bank/compliance check zaroori hai. ' +
+      "Gateway चालू करने से पहले अपने bank, payment aggregator के नियम और KYC/compliance की पुष्टि स्वयं करें। " +
+      "UPI वाला रास्ता manual verification है: ग्राहक UTR देगा, आप bank/UPI app में मिलान करके ही Paid verify करें।</div>" +
+      '<form id="paySettings" class="form glass mt"><h4>⚙️ Payment Settings</h4>' +
+      (cfg.error ? '<p class="msg err">⚙️ Payment backend अभी तैयार नहीं है: ' + esc(cfg.error) + "</p>" : "") +
+      '<label>UPI ID (VPA)<input name="upi_id" maxlength="80" placeholder="jaise naam@okhdfcbank" value="' + esc(conf.upi_id || "") + '"></label>' +
+      '<label>UPI नाम (Payee Name)<input name="upi_name" maxlength="80" placeholder="PAN Seva Sahayata" value="' + esc(conf.upi_name || "") + '"></label>' +
+      '<label>Gateway Checkout URL (https)<input name="gateway_url" type="url" maxlength="500" placeholder="https://…" value="' + esc(conf.gateway_url || "") + '"></label>' +
+      '<label class="check"><input type="checkbox" name="gateway_enabled"' + (truthy(conf.gateway_enabled) ? " checked" : "") +
+      "> Gateway checkout चालू करें (बंद हो तो UPI वाला रास्ता दिखेगा)</label>" +
+      '<button class="btn primary" type="submit">Settings Save करें</button>' +
+      '<p id="paySetMsg" class="msg" role="status"></p></form>' +
+      "<h4>🧾 ग्राहक भुगतान (UTR Verification)</h4>" +
+      (pays.error ? '<div class="notice warn">⚙️ Payments backend अभी तैयार नहीं है: ' + esc(pays.error) + "</div>" :
+      rows.length ? '<div class="table-wrap"><table><thead><tr><th>Application ID / ग्राहक</th><th>राशि</th><th>UTR</th><th>स्थिति</th><th>तारीख</th><th>कार्रवाई</th></tr></thead><tbody>' +
+        rows.map(p => "<tr><td><b>" + esc(p.ref) + "</b>" + (p.name ? "<br>" + esc(p.name) : "") +
+          "<br>" + esc(maskMobile(p.mobile)) + "</td><td>₹" + esc(p.amount) + "</td><td>" + esc(p.utr || "—") +
+          "</td><td>" + paymentBadge(p.status) + "</td><td>" + esc(fmtDate(p.created_at)) + "</td><td>" +
+          (p.status === "paid" || p.status === "rejected" ? '<span class="muted">—</span>' :
+            '<div class="row-btns"><button class="btn primary small" type="button" data-pay-verify="paid" data-pay-id="' + esc(p.id) + '">✓ Paid Verify</button>' +
+            '<button class="btn ghost small" type="button" data-pay-verify="rejected" data-pay-id="' + esc(p.id) + '">✕ Reject</button></div>') +
+          "</td></tr>").join("") + "</tbody></table></div>"
+      : '<p class="muted">अभी कोई ग्राहक भुगतान दर्ज नहीं है।</p>');
+    $("#paySettings").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const f = ev.target, msg = $("#paySetMsg");
+      const gw = f.gateway_url.value.trim();
+      if (gw && !/^https:\/\//i.test(gw)) { msg.textContent = "❌ Gateway URL https:// से शुरू होना चाहिए"; msg.className = "msg err"; return; }
+      msg.textContent = "Save हो रहा है…"; msg.className = "msg";
+      try {
+        await api("admin_payment_settings", {
+          upi_id: f.upi_id.value.trim(), upi_name: f.upi_name.value.trim(),
+          gateway_url: gw, gateway_enabled: f.gateway_enabled.checked
+        });
+        msg.textContent = "✅ Payment settings save हो गईं"; msg.className = "msg ok";
+        toast("Payment settings save हो गईं");
+      } catch (e) { msg.textContent = "❌ " + e.message; msg.className = "msg err"; }
+    });
+    $$("[data-pay-verify]", main).forEach(b => b.addEventListener("click", async () => {
+      const decision = b.dataset.payVerify;
+      if (!confirm(decision === "paid"
+        ? "क्या आपने bank/UPI app में यह UTR और राशि मिलान कर ली है? तभी Paid verify करें।"
+        : "इस भुगतान को reject करें? ग्राहक को फिर भुगतान करना होगा।")) return;
+      b.disabled = true;
+      try {
+        await api("admin_payment_verify", { id: b.dataset.payId, decision });
+        toast(decision === "paid" ? "भुगतान Paid verify हो गया" : "भुगतान reject हो गया");
+        renderAdmin();
+      } catch (e) { toast("❌ " + e.message); b.disabled = false; }
+    }));
   },
   async refunds(main) {
-    const apps = await api("admin_applications", {});
-    const refunded = (apps.applications || []).filter(a => a.payment_status === "refunded");
-    main.innerHTML = "<h3>↩️ Refund Manager</h3>" + statCards([[refunded.length, "Refund दर्ज"]]) +
-      needKeyNote("स्वचालित refund", "razorpay") +
-      '<p class="muted">Refund ki sthiti Applications module me payment_status = refunded karke darj karein. Refund policy website par /refund-policy par hai.</p>' +
-      (refunded.length ? '<div class="table-wrap"><table><thead><tr><th>ID / ग्राहक</th><th>सेवा</th><th>तारीख</th></tr></thead><tbody>' +
-        refunded.map(a => "<tr><td><b>" + esc(a.ref) + "</b><br>" + esc(a.name) + " " + esc(maskMobile(a.mobile)) +
-          "</td><td>" + esc(serviceTitle(a.service)) + "</td><td>" + esc(fmtDate(a.created_at)) + "</td></tr>").join("") +
-        "</tbody></table></div>" : '<p class="muted">Abhi koi refund darj nahi hai.</p>');
+    const [out, apps] = await Promise.all([
+      api("admin_refund_requests").catch(e => ({ refunds: [], counts: {}, error: e.message })),
+      api("admin_applications", {}).catch(() => ({ applications: [] }))
+    ]);
+    const rows = out.refunds || [];
+    const counts = out.counts || {};
+    const refundedApps = (apps.applications || []).filter(a => a.payment_status === "refunded");
+    const refundBadge = st => st === "refunded" ? '<span class="status done">Refunded ✓</span>'
+      : st === "rejected" ? '<span class="status rejected">Rejected</span>'
+      : st === "approved" ? '<span class="status">Approved — paisa bhejna baaki</span>'
+      : '<span class="status pending">⏳ Requested</span>';
+    main.innerHTML = "<h3>↩️ Refund Manager — Refund Requests</h3>" +
+      statCards([[counts.requested || 0, "⏳ Nayi Request"], [counts.approved || 0, "Approved (bhejna baaki)"],
+        [counts.refunded || 0, "Refunded"], [counts.rejected || 0, "Rejected"],
+        [refundedApps.length, "Application Refund दर्ज"]]) +
+      '<p class="muted">Customer Paid payment par My Account se refund request karta hai. ' +
+      "Paisa wapas aapko haath se UPI par bhejna hai — bhejkar hi <b>Refunded</b> mark karein, " +
+      "tab application ka payment_status bhi refunded ho jayega aur customer ko suchna jayegi. " +
+      'Refund policy website par <a href="/refund-policy">/refund-policy</a> par hai.</p>' +
+      (out.error ? '<div class="notice warn">⚙️ Refund backend abhi taiyaar nahi hai: ' + esc(out.error) + "</div>" :
+      rows.length ? '<div class="table-wrap"><table><thead><tr><th>Application / ग्राहक</th><th>राशि</th><th>कारण</th><th>स्थिति</th><th>तारीख</th><th>कार्रवाई</th></tr></thead><tbody>' +
+        rows.map(r => "<tr><td><b>" + esc(r.ref) + "</b><br>" + esc(r.name || "") + " " + esc(maskMobile(r.mobile)) +
+          (r.payment_utr ? "<br><small>UTR " + esc(r.payment_utr) + "</small>" : "") +
+          "</td><td>₹" + esc(r.amount) + "</td><td>" + esc(r.reason || "—") +
+          (r.admin_note ? "<br><small>Admin note: " + esc(r.admin_note) + "</small>" : "") +
+          "</td><td>" + refundBadge(r.status) + "</td><td>" + esc(fmtDate(r.created_at)) + "</td><td>" +
+          (r.status === "requested" || r.status === "approved"
+            ? '<div class="row-btns">' +
+              (r.status === "requested" ? '<button class="btn ghost small" type="button" data-refund-decide="approved" data-refund-id="' + esc(r.id) + '">✓ Approve</button>' : "") +
+              '<button class="btn primary small" type="button" data-refund-decide="refunded" data-refund-id="' + esc(r.id) + '">₹ Refunded</button>' +
+              '<button class="btn ghost small" type="button" data-refund-decide="rejected" data-refund-id="' + esc(r.id) + '">✕ Reject</button></div>'
+            : '<span class="muted">—</span>') +
+          "</td></tr>").join("") + "</tbody></table></div>"
+      : '<p class="muted">Abhi koi refund request nahi hai.</p>');
+    $$("[data-refund-decide]", main).forEach(b => b.addEventListener("click", async () => {
+      const decision = b.dataset.refundDecide;
+      const ask = decision === "refunded"
+        ? "Kya aapne customer ko UPI par paisa wapas bhej diya hai? Tabhi Refunded mark karein."
+        : decision === "approved" ? "Is refund request ko approve karein? Paisa bhejna phir bhi baaki rahega."
+        : "Is refund request ko reject karein?";
+      if (!confirm(ask)) return;
+      const note = prompt("Customer ke liye note (optional):", "") || "";
+      b.disabled = true;
+      try {
+        await api("admin_refund_decide", { id: b.dataset.refundId, decision, admin_note: note.trim() });
+        toast("Refund request update ho gayi: " + decision);
+        renderAdmin();
+      } catch (e) { toast("❌ " + e.message); b.disabled = false; }
+    }));
   },
   async support(main) {
     const out = await api("admin_tickets");
@@ -1559,28 +1981,76 @@ const ADMIN_VIEWS = {
       "<h4>स्थिति अनुसार</h4>" + statCards(out.by_status.map(r => [r.c, STATUS_LABEL[r.status] || r.status]));
   },
   async apikeys(main) {
-    const out = await api("admin_apikeys");
-    main.innerHTML = "<h3>🔑 API Keys — केवल Super Admin</h3>" +
-      '<p class="muted">Key encrypted (AES-256-GCM) रखी जाती है, यहाँ केवल आखिरी 4 अंक दिखते हैं। असली key कभी browser को नहीं भेजी जाती।</p>' +
+    const [out, prov] = await Promise.all([
+      api("admin_apikeys"),
+      api("admin_provider_status").catch(e => ({ providers: [], architecture: [], error: e.message }))
+    ]);
+    const providers = prov.providers || [];
+    const arch = prov.architecture || [];
+    const statusBadge2 = st => /active|configured/i.test(st) && !/pending/i.test(st)
+      ? '<span class="status done">' + esc(st) + "</span>"
+      : '<span class="status pending">' + esc(st) + "</span>";
+    const providerCard = p =>
+      '<div class="card mb"><b>' + esc(p.label || p.provider) + "</b> " + statusBadge2(p.status) +
+      "<br><small class='muted'>" + esc(p.implementation || "") + "</small>" +
+      '<div class="row-btns mt"><button class="btn ghost small" type="button" data-set-key="' + esc(p.provider) + '">' +
+      esc(p.configured ? "Key badlein" : "Key daalein") + " (" + esc(p.provider) + ")</button></div></div>";
+    main.innerHTML = "<h3>🔑 API / Integration — केवल Super Admin</h3>" +
+      '<p class="muted">Key encrypted (AES-256-GCM) rakhi jati hai, yahan keval aakhri 4 ank dikhte hain. ' +
+      "Asli key kabhi browser ko nahi bheji jati. Authorized provider (UTIITSL/Protean) ki key " +
+      "provider naam <b>utiitsl</b> / <b>protean</b> se, YouPI ki key <b>youpi</b> se daalein.</p>" +
+      "<h4>🔌 Authorized PAN Provider Status</h4>" +
+      (prov.error ? '<div class="notice warn">⚙️ Provider status backend abhi taiyaar nahi hai: ' + esc(prov.error) + "</div>"
+        : '<div class="grid">' + providers.map(providerCard).join("") +
+          '<div class="card mb"><b>YouPI Gateway (optional)</b> ' +
+          statusBadge2(prov.youpi && prov.youpi.configured ? "Configured" : "Pending") +
+          "<br><small class='muted'>Optional adapter — Payment Manager me gateway_url set ho to checkout me option dikhta hai; " +
+          "Paid phir bhi admin verify se hota hai.</small>" +
+          '<div class="row-btns mt"><button class="btn ghost small" type="button" data-set-key="youpi">Key daalein (youpi)</button></div></div></div>') +
+      "<h4>🏗️ System Architecture — hissa-dar-hissa sthiti</h4>" +
+      (arch.length
+        ? '<div class="table-wrap mb"><table><thead><tr><th>Hissa / Part</th><th>स्थिति</th><th>Note</th></tr></thead><tbody>' +
+          arch.map(a => "<tr><td><b>" + esc(a.part) + "</b></td><td>" + statusBadge2(a.status) +
+            "</td><td>" + esc(a.note || "") + "</td></tr>").join("") + "</tbody></table></div>" +
+          '<p class="muted">Flow: Customer → Services Dashboard → Native PAN Tools + Application Wizard → ' +
+          "Internal Backend → PostgreSQL (Neon) • Authorized Provider Adapter (UTIITSL/Protean) • " +
+          "Application Tracking • Payment (PAN Seva Pay UPI checkout) • Admin Dashboard.</p>"
+        : '<p class="muted">Architecture sthiti backend se nahi mili.</p>') +
+      "<h4>🗝️ Saved API Keys (masked)</h4>" +
       (out.keys.map(k => '<div class="card mb"><b>' + esc(k.provider) + "</b> • " + esc(k.masked) +
         "<br><small class='muted'>बदला: " + esc(k.updated_by || "—") + " • " + esc(fmtDate(k.updated_at)) + "</small> " +
         '<button class="btn ghost small" type="button" data-del-key="' + esc(k.provider) + '">हटाएँ</button></div>').join("") ||
         '<p class="muted">अभी कोई API key नहीं जुड़ी</p>') +
       '<form id="keyForm" class="form mt"><h4>➕ Key जोड़ें / बदलें</h4>' +
-      '<label>Provider (जैसे razorpay, whatsapp, sms, email, pan-provider)<input name="provider" required maxlength="60" placeholder="razorpay"></label>' +
+      '<label>Provider<select name="provider" id="keyProvider">' +
+      [["utiitsl", "utiitsl — UTIITSL (authorized PAN provider)"],
+       ["protean", "protean — Protean (authorized PAN provider)"],
+       ["youpi", "youpi — YouPI gateway (optional)"],
+       ["whatsapp", "whatsapp"], ["sms", "sms"], ["email", "email"],
+       ["pan-provider", "pan-provider"], ["razorpay", "razorpay"]]
+        .map(o => '<option value="' + o[0] + '">' + esc(o[1]) + "</option>").join("") +
+      "</select></label>" +
       '<label>API Key *<input name="key" type="password" required minlength="8" autocomplete="off" placeholder="key यहाँ paste करें"></label>' +
       '<button class="btn primary" type="submit">Encrypted Save करें</button><p id="keyMsg" class="msg"></p></form>';
-    $$("[data-del-key]").forEach(b => b.addEventListener("click", async () => {
+    $$("[data-set-key]", main).forEach(b => b.addEventListener("click", () => {
+      const sel = $("#keyProvider", main);
+      if (sel) sel.value = b.dataset.setKey;
+      const form = $("#keyForm", main);
+      if (form) form.scrollIntoView({ behavior: "smooth" });
+      const keyInput = form && form.key;
+      if (keyInput) keyInput.focus();
+    }));
+    $$("[data-del-key]", main).forEach(b => b.addEventListener("click", async () => {
       if (!confirm(b.dataset.delKey + " की key हटाएँ?")) return;
       await api("admin_apikey_delete", { provider: b.dataset.delKey }); toast("Key हट गई"); renderAdmin();
     }));
-    $("#keyForm").addEventListener("submit", async ev => {
+    $("#keyForm", main).addEventListener("submit", async ev => {
       ev.preventDefault();
       const f = ev.target;
       try {
         await api("admin_apikey_set", { provider: f.provider.value.trim(), key: f.key.value.trim() });
         toast("API key encrypted save हो गई"); renderAdmin();
-      } catch (e) { $("#keyMsg").textContent = "❌ " + e.message; $("#keyMsg").className = "msg err"; }
+      } catch (e) { $("#keyMsg", main).textContent = "❌ " + e.message; $("#keyMsg", main).className = "msg err"; }
     });
   },
   async security(main) {
@@ -1630,6 +2100,905 @@ function bindUserStatus(main, module) {
   }));
 }
 
+
+/* ---------- PAN Seva Pay: apna UPI checkout (QR + deep-link + UTR) ---------- */
+/* QR encoder — khud likha hua, koi library/CDN nahi (CSP 'self' ke liye).
+   Byte mode, Error Correction level M, Version 1-10 (UPI string ke liye kaafi).
+   qrEncode(text) -> { version, size, modules: boolean[][] } ya null (bahut lamba). */
+const QR_EC_M = [ /* [ecCodewordsPerBlock, [[blockCount, dataCodewordsPerBlock], ...]] */
+  null,
+  [10, [[1, 16]]], [16, [[1, 28]]], [26, [[1, 44]]], [18, [[2, 32]]], [24, [[2, 43]]],
+  [16, [[4, 27]]], [18, [[4, 31]]], [22, [[2, 38], [2, 39]]], [22, [[3, 36], [2, 37]]],
+  [26, [[4, 43], [1, 44]]]
+];
+const QR_ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+  [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const QR_REMAINDER = [0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0];
+const QR_GF_EXP = new Array(512), QR_GF_LOG = new Array(256);
+(function qrGfInit() {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    QR_GF_EXP[i] = x; QR_GF_LOG[x] = i;
+    x <<= 1; if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+})();
+function qrGfMul(a, b) { return (a && b) ? QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]] : 0; }
+function qrRsDivisor(degree) {
+  const result = new Array(degree).fill(0);
+  result[degree - 1] = 1;
+  let root = 1;
+  for (let i = 0; i < degree; i++) {
+    for (let j = 0; j < result.length; j++) {
+      result[j] = qrGfMul(result[j], root);
+      if (j + 1 < result.length) result[j] ^= result[j + 1];
+    }
+    root = qrGfMul(root, 0x02);
+  }
+  return result;
+}
+function qrRsRemainder(data, divisor) {
+  const result = new Array(divisor.length).fill(0);
+  for (const b of data) {
+    const factor = b ^ result.shift();
+    result.push(0);
+    for (let i = 0; i < divisor.length; i++) result[i] ^= qrGfMul(divisor[i], factor);
+  }
+  return result;
+}
+function qrDataCodewords(bytes, version) {
+  const groups = QR_EC_M[version][1];
+  const totalData = groups.reduce((s, g) => s + g[0] * g[1], 0);
+  const bits = [];
+  const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  push(0x4, 4); /* byte mode */
+  push(bytes.length, version >= 10 ? 16 : 8);
+  for (const b of bytes) push(b, 8);
+  const capacity = totalData * 8;
+  push(0, Math.min(4, capacity - bits.length)); /* terminator */
+  while (bits.length % 8) bits.push(0);
+  const out = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+    out.push(v);
+  }
+  for (let pad = 0xec; out.length < totalData; pad ^= 0xec ^ 0x11) out.push(pad);
+  return out;
+}
+function qrFinalCodewords(bytes, version) {
+  const [ecLen, groups] = QR_EC_M[version];
+  const data = qrDataCodewords(bytes, version);
+  const divisor = qrRsDivisor(ecLen);
+  const blocks = [], ecBlocks = [];
+  let k = 0;
+  for (const [count, len] of groups) {
+    for (let i = 0; i < count; i++) {
+      const block = data.slice(k, k + len); k += len;
+      blocks.push(block);
+      ecBlocks.push(qrRsRemainder(block, divisor));
+    }
+  }
+  const out = [];
+  const maxLen = Math.max.apply(null, blocks.map(b => b.length));
+  for (let i = 0; i < maxLen; i++) for (const b of blocks) if (i < b.length) out.push(b[i]);
+  for (let i = 0; i < ecLen; i++) for (const b of ecBlocks) out.push(b[i]);
+  return out;
+}
+function qrMaskBit(mask, x, y) {
+  switch (mask) {
+    case 0: return (x + y) % 2 === 0;
+    case 1: return y % 2 === 0;
+    case 2: return x % 3 === 0;
+    case 3: return (x + y) % 3 === 0;
+    case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+    case 5: { const p = x * y; return p % 2 + p % 3 === 0; }
+    case 6: { const p = x * y; return (p % 2 + p % 3) % 2 === 0; }
+    default: return ((x + y) % 2 + (x * y) % 3) % 2 === 0;
+  }
+}
+function qrFormatBits(mask) {
+  const data = (0x0 << 3) | mask; /* EC level M indicator = 00 */
+  let rem = data;
+  for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+  return ((data << 10) | rem) ^ 0x5412;
+}
+function qrVersionBits(version) {
+  let rem = version;
+  for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+  return (version << 12) | rem;
+}
+function qrBuildMatrix(version, codewords, mask) {
+  const size = version * 4 + 17;
+  const mod = Array.from({ length: size }, () => new Array(size).fill(false));
+  const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+  const set = (x, y, dark) => {
+    if (x >= 0 && x < size && y >= 0 && y < size) { mod[y][x] = !!dark; fn[y][x] = true; }
+  };
+  /* Timing patterns */
+  for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  /* Finder patterns + separators */
+  const finder = (cx, cy) => {
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const dist = Math.max(Math.abs(dx), Math.abs(dy));
+      set(cx + dx, cy + dy, dist !== 2 && dist !== 4);
+    }
+  };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+  /* Alignment patterns */
+  const align = QR_ALIGN[version];
+  align.forEach((cy, iy) => align.forEach((cx, ix) => {
+    const corner = (ix === 0 && iy === 0) || (ix === 0 && iy === align.length - 1) ||
+      (ix === align.length - 1 && iy === 0);
+    if (corner) return; /* sirf finder wale teen corner chhodo; timing par bhi alignment banta hai */
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++)
+      set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  }));
+  /* Format info ke liye jagah reserve + dark module */
+  const drawFormat = (m) => {
+    const bits = qrFormatBits(m);
+    const bit = i => ((bits >>> i) & 1) !== 0;
+    for (let i = 0; i <= 5; i++) set(8, i, bit(i));
+    set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+    for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+    for (let i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i));
+    for (let i = 8; i < 15; i++) set(8, size - 15 + i, bit(i));
+    set(8, size - 8, true); /* dark module */
+  };
+  drawFormat(0); /* pehle reserve, asal mask baad me */
+  /* Version info (version >= 7) */
+  if (version >= 7) {
+    const bits = qrVersionBits(version);
+    for (let i = 0; i < 18; i++) {
+      const dark = ((bits >>> i) & 1) !== 0;
+      set(size - 11 + (i % 3), Math.floor(i / 3), dark);
+      set(Math.floor(i / 3), size - 11 + (i % 3), dark);
+    }
+  }
+  /* Data bits zigzag me */
+  const bits = [];
+  for (const b of codewords) for (let i = 7; i >= 0; i--) bits.push((b >>> i) & 1);
+  for (let i = 0; i < QR_REMAINDER[version]; i++) bits.push(0);
+  let idx = 0;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert++) {
+      for (let j = 0; j < 2; j++) {
+        const x = right - j;
+        const upward = ((right + 1) & 2) === 0;
+        const y = upward ? size - 1 - vert : vert;
+        if (!fn[y][x]) {
+          let dark = idx < bits.length ? bits[idx] === 1 : false;
+          idx++;
+          if (qrMaskBit(mask, x, y)) dark = !dark;
+          mod[y][x] = dark;
+        }
+      }
+    }
+  }
+  drawFormat(mask);
+  return mod;
+}
+function qrPenalty(mod) {
+  const size = mod.length;
+  let score = 0;
+  const runs = (line) => {
+    let s = 0, runColor = line[0], runLen = 1;
+    for (let i = 1; i < size; i++) {
+      if (line[i] === runColor) runLen++;
+      else { if (runLen >= 5) s += 3 + (runLen - 5); runColor = line[i]; runLen = 1; }
+    }
+    if (runLen >= 5) s += 3 + (runLen - 5);
+    return s;
+  };
+  for (let y = 0; y < size; y++) {
+    score += runs(mod[y]);
+    score += runs(mod.map(r => r[y]));
+  }
+  for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) {
+    const c = mod[y][x];
+    if (c === mod[y][x + 1] && c === mod[y + 1][x] && c === mod[y + 1][x + 1]) score += 3;
+  }
+  const pattern = [true, false, true, true, true, false, true];
+  const matchAt = (line, i) => pattern.every((p, j) => line[i + j] === p);
+  const lightRun = (line, from, to) => {
+    for (let i = from; i < to; i++) if (i >= 0 && i < size && line[i]) return false;
+    return true;
+  };
+  for (let y = 0; y < size; y++) {
+    const row = mod[y], col = mod.map(r => r[y]);
+    for (const line of [row, col]) {
+      for (let i = 0; i + 7 <= size; i++) {
+        if (!matchAt(line, i)) continue;
+        if (lightRun(line, i - 4, i) || lightRun(line, i + 7, i + 11)) score += 40;
+      }
+    }
+  }
+  let dark = 0;
+  for (const row of mod) for (const c of row) if (c) dark++;
+  const total = size * size;
+  const k = Math.ceil(Math.abs(dark * 20 - total * 10) / total) - 1;
+  if (k > 0) score += k * 10;
+  return score;
+}
+function qrEncode(text) {
+  const bytes = Array.from(new TextEncoder().encode(String(text)));
+  for (let version = 1; version <= 10; version++) {
+    const totalData = QR_EC_M[version][1].reduce((s, g) => s + g[0] * g[1], 0);
+    const headerBits = 4 + (version >= 10 ? 16 : 8);
+    if (headerBits + bytes.length * 8 > totalData * 8) continue;
+    const codewords = qrFinalCodewords(bytes, version);
+    let best = null, bestScore = Infinity;
+    for (let mask = 0; mask < 8; mask++) {
+      const mod = qrBuildMatrix(version, codewords, mask);
+      const score = qrPenalty(mod);
+      if (score < bestScore) { bestScore = score; best = mod; }
+    }
+    return { version, size: best.length, modules: best };
+  }
+  return null;
+}
+function qrSvg(text, label) {
+  const qr = qrEncode(text);
+  if (!qr) return "";
+  const quiet = 4, total = qr.size + quiet * 2;
+  let d = "";
+  for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++)
+    if (qr.modules[y][x]) d += "M" + (x + quiet) + " " + (y + quiet) + "h1v1h-1z";
+  return '<svg class="qr-svg" viewBox="0 0 ' + total + " " + total + '" role="img" aria-label="' +
+    esc(label || "UPI QR code") + '"><rect width="' + total + '" height="' + total +
+    '" fill="#ffffff"/><path d="' + d + '" fill="#0b2447"/></svg>';
+}
+
+function maskUtr(u) {
+  const v = String(u || "");
+  return v.length > 6 ? v.slice(0, 3) + "••••" + v.slice(-3) : (v || "—");
+}
+function paymentBadge(st) {
+  if (st === "paid") return '<span class="status done">Paid ✓</span>';
+  if (st === "rejected") return '<span class="status rejected">' + esc(t(B("Rejected", "Rejected"))) + "</span>";
+  return '<span class="status pending">⏳ ' + esc(t(B("Verification pending", "Verification pending"))) + "</span>";
+}
+function upiPayLink(opts) {
+  const pa = String(opts.pa || "").trim();
+  const pn = String(opts.pn || "PAN Seva Sahayata").trim();
+  const am = Number(opts.am || 0);
+  const tn = String(opts.tn || "").trim();
+  /* pa me '@' aam UPI format me bina encode rakho — kuch UPI app %40 wala VPA nahi samajhte */
+  let link = "upi://pay?pa=" + encodeURIComponent(pa).replace(/%40/g, "@") +
+    "&pn=" + encodeURIComponent(pn) +
+    "&am=" + am.toFixed(2) + "&cu=INR";
+  if (tn) link += "&tn=" + encodeURIComponent(tn);
+  return link;
+}
+function gatewayCheckoutUrl(base, amount, ref) {
+  const url = String(base || "").trim();
+  if (!/^https:\/\//i.test(url)) return "";
+  const sep = url.includes("?") ? "&" : "?";
+  return url + sep + "amount=" + encodeURIComponent(Number(amount || 0).toFixed(2)) +
+    "&ref=" + encodeURIComponent(ref || "");
+}
+function upiAppLinks(opts) {
+  /* App-specific deep-link scheme (research 2026-12-24):
+     GPay = tez://upi/pay, PhonePe = phonepe://pay, Paytm = paytmmp://pay,
+     generic = upi://pay (NPCI standard, sab UPI app). Query sab me ek jaisi.
+     App install na ho to link nahi khulta — isliye generic + QR hamesha saath hai. */
+  const q = upiPayLink(opts).slice("upi://pay".length);
+  return [
+    { id: "gpay", label: "Google Pay", href: "tez://upi/pay" + q },
+    { id: "phonepe", label: "PhonePe", href: "phonepe://pay" + q },
+    { id: "paytm", label: "Paytm", href: "paytmmp://pay" + q },
+    { id: "generic", label: t(B("कोई भी UPI App", "Any UPI App")), href: "upi://pay" + q }
+  ];
+}
+function invoiceNoOf(p) {
+  if (p && p.invoice_no) return p.invoice_no;
+  if (!p || !p.id) return "";
+  const d = p.created_at ? new Date(p.created_at) : new Date();
+  const ymd = isNaN(d) ? "00000000"
+    : d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  return "PSP-" + ymd + "-" + String(p.id).padStart(6, "0");
+}
+const CHECKOUT_STEPS = [
+  B("भुगतान करें", "Pay"), B("UTR दें", "Submit UTR"),
+  B("Verification pending", "Verification pending"), B("Paid", "Paid")
+];
+function checkoutStepsHtml(active) {
+  return '<ol class="pay-steps" aria-label="' + esc(t(B("भुगतान के चरण", "Payment steps"))) + '">' +
+    CHECKOUT_STEPS.map((s, i) =>
+      '<li class="' + (i < active ? "done" : i === active ? "active" : "") + '">' +
+      '<span class="pay-step-dot">' + (i < active ? "✓" : (i + 1)) + "</span>" +
+      "<span>" + esc(t(s)) + "</span></li>").join("") + "</ol>";
+}
+let checkoutTimer = null;
+function payPageHtml(params) {
+  const ref = params.get("ref") || "";
+  const svc = svcById(params.get("service") || "");
+  return pageHero([["/", t(UI.home)], ["/account", t(UI.account)], [null, "PAN Seva Pay"]],
+    "💳 PAN Seva Pay — " + t(B("सेवा शुल्क Checkout", "Service Charge Checkout")),
+    t(B("Website छोड़े बिना UPI से सेवा शुल्क दें — QR scan करें या अपना UPI app चुनें, फिर UTR यहीं दें।",
+        "Pay the service charge by UPI without leaving the website — scan the QR or pick your UPI app, then submit the UTR here."))) +
+  '<section class="page-body"><div class="wrap two-col"><div>' +
+    '<div class="panel glass checkout" id="payBox" data-ref="' + esc(ref) + '" data-service="' + esc(svc ? svc.id : "") + '">' +
+    '<p class="muted">' + esc(t(UI.loading)) + "</p></div>" +
+  "</div><div>" + sideCta() + "</div></div></section>";
+}
+async function bindPayPage(params) {
+  const box = $("#payBox");
+  if (!box) return;
+  if (checkoutTimer) { clearInterval(checkoutTimer); checkoutTimer = null; }
+  const ref = params.get("ref") || "";
+  const svc = svcById(params.get("service") || "");
+  const amount = svc ? chargeOf(svc) : Number(params.get("amount") || 0);
+  if (!ref) {
+    box.innerHTML = '<div class="notice warn">' + esc(t(B(
+      "Application ID नहीं मिली। पहले सहायता अनुरोध भेजें या My Account से Pay बटन दबाएँ।",
+      "Application ID missing. Send an assistance request first, or use the Pay button in My Account."))) +
+      '</div><p class="mt"><a class="btn primary" href="/apply">' + esc(t(UI.applyBtn)) + "</a></p>";
+    return;
+  }
+  if (!(amount > 0)) {
+    box.innerHTML = checkoutStepsHtml(3) + "<h2>✅ " + esc(t(B("कोई शुल्क नहीं", "No Charge"))) + "</h2><p>" +
+      esc(t(B("इस सेवा का कोई सेवा शुल्क नहीं है — भुगतान की ज़रूरत नहीं। Application ID: ",
+              "There is no service charge for this service — no payment needed. Application ID: "))) +
+      "<b>" + esc(ref) + '</b></p><p><a class="btn primary" href="/account">' + esc(t(UI.account)) + "</a></p>";
+    return;
+  }
+  let conf = {};
+  try {
+    const out = await api("payment_config");
+    conf = out.config || out || {};
+  } catch (e) {
+    box.innerHTML = '<div class="notice warn">⚙️ ' + esc(t(B(
+      "Payment setup अभी तैयार नहीं है: ", "Payment setup is not ready yet: "))) + esc(e.message) +
+      "</div><p class='muted'>" + esc(t(B(
+      "कृपया सहायता टिकट बनाएँ — हम भुगतान का सही तरीका बता देंगे। किसी अनजान UPI ID पर पैसे न भेजें।",
+      "Please create a support ticket — we will tell you the correct way to pay. Do not send money to any unknown UPI ID."))) + "</p>";
+    return;
+  }
+  /* Login ho to pehle se Paid / verification-pending sthiti dikhao */
+  let existing = null;
+  if (ME) {
+    try {
+      const out = await api("my_payments");
+      const list = out.payments || [];
+      existing = list.find(p => String(p.ref) === String(ref) && p.status === "paid") ||
+                 list.find(p => String(p.ref) === String(ref) && p.status === "submitted") || null;
+    } catch (e) { existing = null; }
+  }
+  if (existing && existing.status === "paid") {
+    box.innerHTML = '<div class="pay-brand"><span class="pay-logo">₹</span><div><b>PAN Seva Pay</b>' +
+      "<small>" + esc(t(B("Service charge checkout", "Service charge checkout"))) + "</small></div></div>" +
+      checkoutStepsHtml(4) +
+      '<div class="notice"><b>✅ Paid</b> — ' + esc(t(B(
+        "इस अनुरोध का सेवा शुल्क verify हो चुका है। Invoice: ",
+        "The service charge for this request is verified. Invoice: "))) +
+      "<b>" + esc(invoiceNoOf(existing)) + "</b></div>" +
+      '<div class="row-btns mt"><a class="btn primary" href="/receipt?ref=' + encodeURIComponent(ref) + '">🧾 ' +
+      esc(t(B("रसीद / Invoice Download (Print/PDF)", "Receipt / Invoice Download (Print/PDF)"))) + "</a>" +
+      '<a class="btn ghost" href="/account">' + esc(t(UI.account)) + "</a></div>";
+    return;
+  }
+  const gwUrl = truthy(conf.gateway_enabled) ? gatewayCheckoutUrl(conf.gateway_url, amount, ref) : "";
+  const upiId = String(conf.upi_id || "").trim();
+  const upiName = String(conf.upi_name || "PAN Seva Sahayata").trim();
+  const upiOpts = { pa: upiId, pn: upiName, am: amount, tn: "PAN Seva " + ref };
+  const link = upiId ? upiPayLink(upiOpts) : "";
+  const apps = upiId ? upiAppLinks(upiOpts) : [];
+  const qr = upiId ? qrSvg(link, t(B("UPI QR code — ₹" + amount + " " + upiName + " को", "UPI QR code — ₹" + amount + " to " + upiName))) : "";
+  const startStep = existing && existing.status === "submitted" ? 2 : 0;
+  box.innerHTML =
+    '<div class="pay-brand"><span class="pay-logo">₹</span><div><b>PAN Seva Pay</b>' +
+    "<small>" + esc(t(B("अपना UPI checkout — website छोड़े बिना भुगतान",
+                        "Our own UPI checkout — pay without leaving the website"))) + "</small></div>" +
+    '<span class="pay-timer" id="payTimer" role="timer" aria-label="' +
+    esc(t(B("भुगतान के लिए बचा समय", "Time left to pay"))) + '">⏱ 15:00</span></div>' +
+    '<div id="paySteps">' + checkoutStepsHtml(startStep) + "</div>" +
+    '<div class="fact-grid">' +
+      '<div class="fact"><small>Application ID</small><b>' + esc(ref) + "</b></div>" +
+      (svc ? '<div class="fact"><small>' + esc(t(B("सेवा", "Service"))) + "</small><b>" + esc(t(svc.title)) + "</b></div>" : "") +
+      '<div class="fact"><small>' + esc(t(UI.serviceCharge)) + "</small><b>₹" + esc(amount) + "</b></div>" +
+    "</div>" +
+    (existing && existing.status === "submitted"
+      ? '<div class="notice">⏳ <b>Verification pending</b> — ' + esc(t(B(
+          "आपका UTR मिल चुका है। Super Admin bank/UPI में मिलान करके verify करेगा, तभी Paid दिखेगा।",
+          "Your UTR is received. The Super Admin will match it in bank/UPI and verify; only then will it show Paid."))) + "</div>"
+      : "") +
+    (upiId ?
+      '<div class="pay-method" id="upiMethod"><h3>' + esc(t(B("UPI से भुगतान करें", "Pay by UPI"))) + "</h3>" +
+      '<div class="pay-qr-wrap"><div class="pay-qr" id="payQr">' + (qr ||
+        '<p class="muted">' + esc(t(B("QR नहीं बन पाया — नीचे के बटन या UPI ID का इस्तेमाल करें।",
+                                      "QR could not be made — use the buttons or UPI ID below."))) + "</p>") +
+      "</div><div class=\"pay-qr-side\">" +
+      "<p class='muted'>" + esc(t(B(
+        "दूसरे phone के UPI app से QR scan करें, या इसी phone पर अपना UPI app चुनें — रकम ₹" + amount + " पहले से भरी होगी।",
+        "Scan the QR with a UPI app on another phone, or pick your UPI app on this phone — the amount ₹" + amount + " is pre-filled."))) + "</p>" +
+      '<div class="upi-box"><span>' + esc(t(B("UPI ID", "UPI ID"))) + '</span><b id="upiIdText">' + esc(upiId) + "</b>" +
+      "<span>" + esc(t(B("नाम", "Name"))) + "</span><b>" + esc(upiName) + "</b>" +
+      "<span>" + esc(t(B("राशि", "Amount"))) + "</span><b>₹" + esc(amount) + "</b></div>" +
+      '<button class="btn ghost small" type="button" id="copyUpiBtn">' + esc(t(B("UPI ID Copy करें", "Copy UPI ID"))) + "</button>" +
+      "</div></div>" +
+      '<div class="pay-apps" id="payApps">' + apps.map(a =>
+        '<a class="btn ' + (a.id === "generic" ? "ghost" : "primary") + ' pay-app-btn" data-upi-app="' + a.id +
+        '" href="' + esc(a.href) + '">' + esc(a.label) + " — ₹" + esc(amount) + "</a>").join("") + "</div>" +
+      '<p class="muted">' + esc(t(B(
+        "सुरक्षा: भुगतान से पहले UPI app में नाम और रकम जाँच लें। कोई app न खुले तो 'कोई भी UPI App' बटन या QR का इस्तेमाल करें। Card detail, PAN/Aadhaar या OTP यहाँ कभी नहीं मांगा जाता।",
+        "Safety: check the name and amount in your UPI app before paying. If an app does not open, use the 'Any UPI App' button or the QR. Card details, PAN/Aadhaar or OTP are never asked here."))) + "</p></div>"
+      : "") +
+    (gwUrl ?
+      '<div class="pay-method"><h3>' + esc(t(B("YouPI Gateway (Optional)", "YouPI Gateway (Optional)"))) + "</h3><p class='muted'>" +
+      esc(t(B("Gateway checkout पर जाकर ₹" + amount + " का भुगतान करें। भुगतान के बाद UTR/Transaction ID नीचे दर्ज करें — Paid admin verification के बाद ही होगा।",
+              "Pay ₹" + amount + " on the gateway checkout. After paying, enter the UTR/Transaction ID below — Paid happens only after admin verification."))) +
+      '</p><a class="btn ghost" href="' + esc(gwUrl) + '" rel="noopener noreferrer">' +
+      esc(t(B("YouPI Checkout पर भुगतान करें ₹" + amount, "Pay at YouPI Checkout ₹" + amount))) + " →</a></div>" : "") +
+    (!gwUrl && !upiId ?
+      '<div class="notice warn">' + esc(t(B(
+        "Admin ने अभी PAN Seva Pay setup (UPI ID) नहीं किया है। कृपया सहायता टिकट बनाएँ — किसी अनजान UPI ID पर पैसे न भेजें।",
+        "The admin has not set up PAN Seva Pay (UPI ID) yet. Please create a support ticket — do not send money to any unknown UPI ID."))) + "</div>" : "") +
+    '<div class="notice warn">ℹ️ ' + esc(t(B(
+      "साफ़ बात: पैसा सीधा admin की UPI ID पर जाता है और verification admin हाथ से करता है। PAN Seva Pay कोई bank/NPCI approved payment gateway नहीं है, और यह सरकारी फीस नहीं है — सरकारी फीस हमेशा आधिकारिक पोर्टल पर स्वयं जमा करें।",
+      "To be clear: the money goes directly to the admin's UPI ID and verification is done manually by the admin. PAN Seva Pay is not a bank/NPCI approved payment gateway, and this is not a government fee — always pay government fees yourself on the official portal."))) + "</div>" +
+    '<div id="payExpired"></div>' +
+    '<form id="utrForm" class="form glass mt"><h3>🧾 ' + esc(t(B("भुगतान के बाद UTR दें", "Submit UTR After Paying"))) + "</h3>" +
+    "<p class='muted'>" + esc(t(B(
+      "UPI app की सफल भुगतान रसीद में UTR / Transaction ID (आम तौर पर 12 अंक) मिलता है। वही यहाँ दें — Super Admin जाँच करके verify करेगा, तभी Paid दिखेगा।",
+      "Your UPI app's success receipt shows a UTR / Transaction ID (usually 12 digits). Submit it here — the Super Admin will verify it, and only then will it show Paid."))) + "</p>" +
+    '<label>Application ID<input name="ref" value="' + esc(ref) + '" readonly></label>' +
+    "<label>" + esc(t(B("मोबाइल नंबर *", "Mobile number *"))) +
+      '<input name="mobile" required maxlength="10" inputmode="numeric" value="' + esc(ME ? ME.mobile : "") + '"></label>' +
+    "<label>" + esc(t(B("राशि (₹)", "Amount (₹)"))) + '<input name="amount" value="' + esc(amount) + '" readonly></label>' +
+    '<label>UTR / Transaction ID *<input name="utr" required maxlength="30" autocomplete="off" placeholder="' +
+      esc(t(B("जैसे 412345678901", "e.g. 412345678901"))) + '"></label>' +
+    '<button class="btn primary" type="submit">' + esc(t(B("UTR जमा करें", "Submit UTR"))) + "</button>" +
+    '<p id="utrMsg" class="msg" role="status"></p></form>';
+  const setStep = n => { const el = $("#paySteps"); if (el) el.innerHTML = checkoutStepsHtml(n); };
+  const copyBtn = $("#copyUpiBtn");
+  if (copyBtn) copyBtn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(upiId); toast(t(B("UPI ID copy हो गई", "UPI ID copied"))); }
+    catch (e) { toast(upiId); }
+  });
+  $$("[data-upi-app]", box).forEach(a => a.addEventListener("click", () => { if (startStep === 0) setStep(1); }));
+  /* 15 minute countdown — khatm ho to QR/app band, naya payment shuru karne ka button */
+  let secondsLeft = 15 * 60;
+  const timerEl = $("#payTimer");
+  const tick = () => {
+    if (!document.body.contains(box)) { clearInterval(checkoutTimer); checkoutTimer = null; return; }
+    const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+    const ss = String(secondsLeft % 60).padStart(2, "0");
+    if (timerEl) {
+      timerEl.textContent = "⏱ " + mm + ":" + ss;
+      timerEl.classList.toggle("urgent", secondsLeft <= 60);
+    }
+    if (secondsLeft <= 0) {
+      clearInterval(checkoutTimer); checkoutTimer = null;
+      const qrBox = $("#payQr"); if (qrBox) qrBox.classList.add("expired");
+      $$("[data-upi-app]", box).forEach(a => {
+        a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); a.classList.add("disabled");
+      });
+      const exp = $("#payExpired");
+      if (exp) {
+        exp.innerHTML = '<div class="notice warn">⏰ <b>' + esc(t(B(
+          "समय ख़त्म हो गया — नया भुगतान शुरू करें।",
+          "Time is over — please start a new payment."))) + "</b> " + esc(t(B(
+          "अगर भुगतान पहले ही हो गया है तो नीचे UTR दे दें; नहीं हुआ है तो नया भुगतान शुरू करके fresh QR/बटन से दें।",
+          "If you have already paid, submit the UTR below; if not, start a new payment and use the fresh QR/buttons."))) +
+          '<div class="row-btns mt"><button class="btn primary" type="button" id="restartPayBtn">' +
+          esc(t(B("नया भुगतान शुरू करें", "Start a new payment"))) + "</button></div></div>";
+        const rb = $("#restartPayBtn");
+        if (rb) rb.addEventListener("click", () => bindPayPage(params));
+      }
+      return;
+    }
+    secondsLeft--;
+  };
+  tick();
+  checkoutTimer = setInterval(tick, 1000);
+  $("#utrForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const f = ev.target, msg = $("#utrMsg");
+    const fld = n => f.elements.namedItem(n);
+    const utr = fld("utr").value.trim();
+    if (!/^[6-9]\d{9}$/.test(fld("mobile").value.trim())) {
+      msg.textContent = "❌ " + t(B("10 अंकों का सही मोबाइल नंबर लिखें", "Enter a correct 10-digit mobile number"));
+      msg.className = "msg err"; return;
+    }
+    if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) {
+      msg.textContent = "❌ " + t(B("सही UTR / Transaction ID लिखें (अक्षर-अंक, बिना space)",
+        "Enter a correct UTR / Transaction ID (letters/digits, no spaces)"));
+      msg.className = "msg err"; return;
+    }
+    msg.textContent = t(B("जमा हो रहा है…", "Submitting…")); msg.className = "msg";
+    try {
+      const out = await api("payment_submit", {
+        ref: fld("ref").value.trim(), mobile: fld("mobile").value.trim(),
+        amount: Number(fld("amount").value), utr
+      });
+      const inv = out.payment ? invoiceNoOf(out.payment) : "";
+      setStep(2);
+      msg.innerHTML = "⏳ <b>Verification pending</b> — " +
+        esc(t(B("UTR मिल गया है। Super Admin bank/UPI में मिलान करके verify करेगा, तभी Paid दिखेगा। स्थिति My Account में देखें।",
+                "UTR received. The Super Admin will match it in bank/UPI and verify; only then will it show Paid. Check status in My Account."))) +
+        (inv ? " Invoice: <b>" + esc(inv) + "</b>." : "") +
+        ' <a href="/account">' + esc(t(UI.account)) + "</a>";
+      msg.className = "msg ok";
+      fld("utr").value = "";
+      toast(t(B("UTR जमा हो गया — verification pending", "UTR submitted — verification pending")));
+    } catch (e) { msg.textContent = "❌ " + e.message; msg.className = "msg err"; }
+  });
+}
+function receiptPageHtml(params) {
+  return pageHero([["/", t(UI.home)], ["/account", t(UI.account)], [null, t(B("भुगतान रसीद", "Payment Receipt"))]],
+    t(B("भुगतान रसीद", "Payment Receipt")),
+    t(B("केवल verified (Paid) भुगतान की रसीद यहाँ छपेगी।", "Only a verified (Paid) payment receipt prints here."))) +
+  '<section class="page-body"><div class="wrap"><div id="receiptBox"><p class="muted">' +
+  esc(t(UI.loading)) + "</p></div></div></section>";
+}
+async function bindReceiptPage(params) {
+  const box = $("#receiptBox");
+  if (!box) return;
+  const ref = params.get("ref") || "";
+  if (!ME) {
+    box.innerHTML = '<div class="notice warn">' + esc(t(B(
+      "रसीद देखने के लिए पहले login करें।", "Please log in first to see the receipt."))) +
+      '</div><p class="mt"><a class="btn primary" href="/account">Login</a></p>';
+    return;
+  }
+  try {
+    const out = await api("my_payments");
+    const payments = out.payments || out.items || [];
+    const p = payments.find(x => String(x.ref) === String(ref) && x.status === "paid") ||
+              payments.find(x => String(x.ref) === String(ref));
+    if (!p) {
+      box.innerHTML = '<div class="notice warn">' + esc(t(B(
+        "इस Application ID का कोई भुगतान नहीं मिला।", "No payment found for this Application ID."))) + "</div>";
+      return;
+    }
+    if (p.status !== "paid") {
+      box.innerHTML = '<div class="notice warn">' + (p.status === "rejected" ? "❌ " : "⏳ ") + esc(p.status === "rejected" ? t(B(
+        "यह भुगतान Super Admin ने verify नहीं किया (Rejected) — सही UTR के साथ My Account से दोबारा भुगतान जमा करें। रसीद Paid verify होने के बाद ही मिलेगी।",
+        "This payment was not verified by the Super Admin (Rejected) — submit payment again with the correct UTR from My Account. The receipt is available only after Paid verification.")) : t(B(
+        "यह भुगतान अभी Verification pending है — रसीद Paid verify होने के बाद ही मिलेगी।",
+        "This payment is still Verification pending — the receipt is available only after Paid verification."))) +
+        "</div><p class='mt'>" + paymentBadge(p.status) + "</p>";
+      return;
+    }
+    box.innerHTML =
+      '<div class="receipt glass" id="receiptCard">' +
+      '<div class="receipt-head"><img src="/logo.svg" alt="" width="44" height="44"><div><b>PAN SEVA SAHAYATA</b>' +
+      "<small>" + esc(t(B("PAN Seva Pay — स्वतंत्र सहायता सेवा, सरकारी वेबसाइट नहीं", "PAN Seva Pay — independent assistance service, not a government website"))) + "</small></div></div>" +
+      "<h2>🧾 " + esc(t(B("सेवा शुल्क रसीद / Invoice", "Service Charge Receipt / Invoice"))) + "</h2>" +
+      '<div class="calc-result">' +
+      "<div><span>Invoice No.</span><b>" + esc(invoiceNoOf(p)) + "</b></div>" +
+      "<div><span>Application ID</span><b>" + esc(p.ref) + "</b></div>" +
+      "<div><span>" + esc(t(B("नाम", "Name"))) + "</span><b>" + esc(ME.name) + "</b></div>" +
+      "<div><span>" + esc(t(B("मोबाइल", "Mobile"))) + "</span><b>" + esc(maskMobile(p.mobile || ME.mobile)) + "</b></div>" +
+      "<div><span>" + esc(t(B("राशि", "Amount"))) + "</span><b>₹" + esc(p.amount) + "</b></div>" +
+      "<div><span>UTR</span><b>" + esc(maskUtr(p.utr)) + "</b></div>" +
+      "<div><span>" + esc(t(B("स्थिति", "Status"))) + "</span><b>Paid ✓ (" + esc(t(B("Admin verified", "Admin verified"))) + ")</b></div>" +
+      "<div><span>" + esc(t(B("भुगतान तारीख", "Payment Date"))) + "</span><b>" + esc(fmtDate(p.created_at)) + "</b></div>" +
+      (p.verified_at ? "<div><span>" + esc(t(B("Verified तारीख", "Verified Date"))) + "</span><b>" + esc(fmtDate(p.verified_at)) + "</b></div>" : "") +
+      "</div><p class='muted'>" + esc(t(B(
+        "यह रसीद केवल हमारे सेवा शुल्क की है, सरकारी फीस की नहीं। PAN केवल अधिकृत माध्यमों (Protean / UTIITSL / e-Filing) से जारी होता है।",
+        "This receipt is only for our service charge, not a government fee. PAN is issued only through authorised channels (Protean / UTIITSL / e-Filing)."))) + "</p></div>" +
+      '<div class="row-btns mt no-print"><button class="btn primary" type="button" id="printReceiptBtn">🖨️ ' +
+      esc(t(B("रसीद / Invoice Print / PDF करें", "Print / Save Receipt / Invoice PDF"))) + '</button>' +
+      '<a class="btn ghost" href="/account">' + esc(t(UI.account)) + "</a></div>";
+    $("#printReceiptBtn").addEventListener("click", () => window.print());
+  } catch (e) {
+    box.innerHTML = "<p class='msg err'>❌ " + esc(e.message) + "</p>";
+  }
+}
+
+/* ---------- Free PAN Tools ---------- */
+function toolCard(tool) {
+  const searchText = (t(tool.title) + " " + tool.title.hi + " " + tool.title.en + " " + t(tool.short) + " tool free").toLowerCase();
+  return '<article class="service-card glass" data-search="' + esc(searchText) + '"><div class="service-ic">' + icon(tool.icon) +
+    "</div><h3>" + esc(t(tool.title)) + "</h3><p>" + esc(t(tool.short)) + '</p><div class="badge-row">' +
+    '<span class="status done">' + esc(t(B("मुफ़्त • Free", "Free"))) + "</span>" +
+    '<span class="status">' + esc(t(CATEGORY_LABEL.tools)) + "</span></div>" +
+    '<div class="card-actions"><a class="btn primary small" href="/tools/' + tool.id + '">' +
+    esc(t(B("Tool खोलें", "Open Tool"))) + " →</a></div></article>";
+}
+function toolShell(tool, inner) {
+  return pageHero([["/", t(UI.home)], ["/tools", t(B("Free PAN Tools", "Free PAN Tools"))], [null, t(tool.title)]],
+    t(tool.title), t(tool.short)) +
+  '<section class="page-body"><div class="wrap two-col"><div><div class="panel glass">' + inner +
+  '<div class="notice warn">🔒 ' + esc(t(UI.noSecret)) + "</div>" +
+  '<p class="muted">' + esc(t(UI.finalNote)) + "</p></div></div><div>" + sideCta() +
+  '<div class="panel glass mt"><h3>' + esc(t(UI.officialLinks)) + "</h3>" +
+  officialLinkList(["incometax", "protean", "utiitsl"]) + "</div></div></div></section>" + ctaBand();
+}
+const APPLICANT_KINDS = [
+  ["individual", B("भारतीय नागरिक (Individual)", "Indian individual")],
+  ["minor", B("नाबालिग (अभिभावक के माध्यम से)", "Minor (through guardian)")],
+  ["entity", B("भारतीय संस्था (कंपनी/फर्म/ट्रस्ट)", "Indian entity (company/firm/trust)")],
+  ["foreign-individual", B("विदेशी Individual", "Foreign individual")],
+  ["foreign-entity", B("विदेशी संस्था", "Foreign entity")]
+];
+function kindExtraDocs(kind) {
+  const map = {
+    individual: B("आधार से नाम/जन्मतिथि का मिलान पहले जाँच लें", "First check name/date of birth match with Aadhaar"),
+    minor: B("अभिभावक का पहचान व पता प्रमाण और नाबालिग का जन्म प्रमाण पत्र", "Guardian's identity/address proof and the minor's birth certificate"),
+    entity: B("Registration/Incorporation प्रमाण पत्र, साझेदारी/ट्रस्ट विलेख (जो लागू हो)", "Registration/incorporation certificate, partnership/trust deed (as applicable)"),
+    "foreign-individual": B("Passport और विदेशी पता प्रमाण; भारत में पता हो तो उसका प्रमाण", "Passport and foreign address proof; Indian address proof if available"),
+    "foreign-entity": B("विदेशी registration प्रमाण पत्र और अधिकृत हस्ताक्षरकर्ता का प्रमाण", "Foreign registration certificate and authorised signatory proof")
+  };
+  return map[kind] || map.individual;
+}
+function formFor(kind, work) {
+  if (work === "correction") return kind.includes("entity") ? "CR-02" : "CR-01";
+  return { individual: "Form 93", minor: "Form 93", entity: "Form 94",
+           "foreign-individual": "Form 95", "foreign-entity": "Form 96" }[kind] || "Form 93";
+}
+function panFormatCheck(value) {
+  const v = String(value || "").trim().toUpperCase().replace(/[\s-]/g, "");
+  const ok = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v);
+  const holderMap = { P: "Individual (व्यक्ति)", C: "Company (कंपनी)", H: "HUF", F: "Firm/LLP (फर्म)",
+    A: "AOP (संघ)", T: "Trust (ट्रस्ट)", B: "BOI", L: "Local Authority", J: "Juridical Person", G: "Government" };
+  return { ok, holder: ok ? (holderMap[v[3]] || "") : "", length: v.length };
+}
+const TOOLS = [
+  { id: "document-checker", icon: "doc",
+    title: B("Document Checker — दस्तावेज़ जाँच", "Document Checker"),
+    short: B("सेवा और आवेदक श्रेणी चुनें — ज़रूरी दस्तावेज़ों की पूरी checklist मिलेगी।",
+             "Pick a service and applicant category — get the full document checklist."),
+    html() {
+      return '<form id="docToolForm" class="form glass"><label>' + esc(t(B("सेवा चुनें", "Choose service"))) +
+        '<select name="service">' + SERVICES.map(s => '<option value="' + s.id + '">' + esc(t(s.title)) + "</option>").join("") + "</select></label>" +
+        "<label>" + esc(t(B("आवेदक श्रेणी", "Applicant category"))) + '<select name="kind">' +
+        APPLICANT_KINDS.map(k => '<option value="' + k[0] + '">' + esc(t(k[1])) + "</option>").join("") + "</select></label>" +
+        '<button class="btn primary" type="submit">' + esc(t(B("Checklist देखें", "Show Checklist"))) + "</button></form>" +
+        '<div id="docToolResult" class="mt"></div>';
+    },
+    bind() {
+      $("#docToolForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const f = ev.target, s = svcById(f.service.value) || SERVICES[0];
+        $("#docToolResult").innerHTML = "<h3>📄 " + esc(t(s.title)) + " — " + esc(t(B("दस्तावेज़ checklist", "Document checklist"))) + "</h3><ul>" +
+          tArr(s.docs).map(d => "<li>" + esc(d) + "</li>").join("") +
+          "<li><b>" + esc(t(B("श्रेणी अनुसार अतिरिक्त:", "Category extra:"))) + "</b> " + esc(t(kindExtraDocs(f.kind.value))) + "</li></ul>" +
+          '<p class="muted">' + esc(t(B("फॉर्म: ", "Form: "))) + "<b>" +
+          esc(s.id === "pan-correction" ? formFor(f.kind.value, "correction") : formFor(f.kind.value, "new")) + "</b> • " +
+          esc(t(B("दस्तावेज़ की असली प्रति हमें न भेजें — केवल आधिकारिक पोर्टल पर स्वयं जमा करें।",
+                  "Do not send us document copies — submit them yourself only on the official portal."))) + "</p>" +
+          '<div class="row-btns"><a class="btn ghost small" href="/tools/application-checklist">' +
+          esc(t(B("Tick वाली Checklist खोलें", "Open tick checklist"))) + '</a><a class="btn primary small" href="/apply?service=' + s.id + '">' +
+          esc(t(UI.getHelp)) + "</a></div>";
+      });
+    } },
+  { id: "eligibility-checker", icon: "user",
+    title: B("Eligibility Checker — पात्रता जाँच", "Eligibility Checker"),
+    short: B("3-4 आसान सवालों के जवाब दें — सही सेवा और फॉर्म का सुझाव मिलेगा।",
+             "Answer 3-4 simple questions — get the right service and form suggestion."),
+    html() {
+      const q = (name, label, opts) => "<label>" + esc(t(label)) + '<select name="' + name + '">' +
+        opts.map(o => '<option value="' + o[0] + '">' + esc(t(o[1])) + "</option>").join("") + "</select></label>";
+      return '<form id="eligForm" class="form glass">' +
+        q("hasPan", B("1. क्या आपके पास पहले से PAN है?", "1. Do you already have a PAN?"),
+          [["no", B("नहीं, पहली बार चाहिए", "No, first time")], ["yes", B("हाँ, PAN है", "Yes, I have one")]]) +
+        q("need", B("2. आपको क्या करना है?", "2. What do you need to do?"),
+          [["new", B("नया PAN बनवाना", "Get a new PAN")], ["instant", B("तुरंत e-PAN (Aadhaar से)", "Instant e-PAN (via Aadhaar)")],
+           ["correction", B("नाम/जन्मतिथि/पता सुधार", "Correct name/DOB/address")], ["reprint", B("खोया/खराब कार्ड फिर से", "Reprint lost/damaged card")],
+           ["download", B("e-PAN download", "Download e-PAN")], ["status", B("आवेदन status देखना", "Check application status")],
+           ["link", B("PAN-Aadhaar link/status", "PAN-Aadhaar link/status")], ["verify", B("PAN सक्रिय है या नहीं जाँचना", "Check if PAN is active")]]) +
+        q("kind", B("3. आवेदक कौन है?", "3. Who is the applicant?"), APPLICANT_KINDS) +
+        q("aadhaar", B("4. Aadhaar से जुड़ा मोबाइल आपके पास है?", "4. Do you have the Aadhaar-linked mobile?"),
+          [["yes", B("हाँ", "Yes")], ["no", B("नहीं", "No")]]) +
+        '<button class="btn primary" type="submit">' + esc(t(B("सुझाव देखें", "Show Suggestion"))) + "</button></form>" +
+        '<div id="eligResult" class="mt"></div>';
+    },
+    bind() {
+      $("#eligForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const f = ev.target;
+        const needMap = { new: "new-pan", instant: "instant-e-pan", correction: "pan-correction", reprint: "pan-reprint",
+          download: "epan-download", status: "pan-status", link: "pan-aadhaar", verify: "pan-verification" };
+        let svcId = needMap[f.need.value] || "new-pan";
+        let note = "";
+        if (f.hasPan.value === "yes" && (f.need.value === "new" || f.need.value === "instant")) {
+          svcId = "pan-reprint";
+          note = t(B("आपके पास PAN पहले से है — दूसरा PAN बनवाना नियमों के विरुद्ध है। कार्ड चाहिए तो Reprint, सुधार चाहिए तो Correction चुनें।",
+                     "You already have a PAN — getting a second PAN is against the rules. Choose Reprint for a card, Correction for changes."));
+        }
+        if (f.need.value === "instant" && f.aadhaar.value === "no") {
+          svcId = "new-pan";
+          note = t(B("Instant e-PAN के लिए Aadhaar से जुड़ा मोबाइल चाहिए (OTP उसी पर आएगा)। वह न हो तो सामान्य नया PAN (Form 93) का रास्ता लें।",
+                     "Instant e-PAN needs the Aadhaar-linked mobile (OTP comes there). Without it, take the regular new PAN (Form 93) route."));
+        }
+        const s = svcById(svcId);
+        const form = svcId === "pan-correction" ? formFor(f.kind.value, "correction")
+          : svcId === "new-pan" ? formFor(f.kind.value, "new") : "";
+        $("#eligResult").innerHTML = '<div class="card glass"><h3>✅ ' + esc(t(B("आपके लिए सही सेवा:", "Right service for you:"))) +
+          " " + esc(t(s.title)) + "</h3><p>" + esc(t(s.short)) + "</p>" +
+          (form ? "<p><b>" + esc(t(B("फॉर्म:", "Form:"))) + "</b> " + esc(form) + "</p>" : "") +
+          (note ? '<div class="notice warn">⚠️ ' + esc(note) + "</div>" : "") +
+          '<div class="row-btns"><a class="btn primary small" href="/services/' + s.id + '">' + esc(t(UI.viewDetails)) +
+          '</a><a class="btn ghost small" href="/tools/document-checker">' + esc(t(B("दस्तावेज़ देखें", "See documents"))) + "</a></div></div>";
+      });
+    } },
+  { id: "form-assistant", icon: "form",
+    title: B("Form Assistant — सही फॉर्म चुनें", "Form Assistant"),
+    short: B("Form 93/94/95/96 और CR-01/CR-02 में से आपके लिए सही फॉर्म कौन-सा है।",
+             "Which of Form 93/94/95/96 and CR-01/CR-02 is right for you."),
+    html() {
+      return '<form id="formToolForm" class="form glass"><label>' + esc(t(B("काम क्या है?", "What is the work?"))) +
+        '<select name="work"><option value="new">' + esc(t(B("नया PAN", "New PAN"))) + '</option><option value="correction">' +
+        esc(t(B("PAN में सुधार (Correction)", "PAN correction"))) + "</option></select></label>" +
+        "<label>" + esc(t(B("आवेदक श्रेणी", "Applicant category"))) + '<select name="kind">' +
+        APPLICANT_KINDS.map(k => '<option value="' + k[0] + '">' + esc(t(k[1])) + "</option>").join("") + "</select></label>" +
+        '<button class="btn primary" type="submit">' + esc(t(B("सही फॉर्म बताएँ", "Tell My Form"))) + "</button></form>" +
+        '<div id="formToolResult" class="mt"></div>' +
+        '<div class="table-wrap mt"><table><thead><tr><th>' + esc(t(B("फॉर्म", "Form"))) + "</th><th>" +
+        esc(t(B("किसके लिए", "For whom"))) + "</th></tr></thead><tbody>" +
+        [["Form 93", B("भारतीय नागरिक — नया PAN", "Indian individual — new PAN")],
+         ["Form 94", B("भारतीय संस्था — नया PAN", "Indian entity — new PAN")],
+         ["Form 95", B("विदेशी Individual — नया PAN", "Foreign individual — new PAN")],
+         ["Form 96", B("विदेशी संस्था — नया PAN", "Foreign entity — new PAN")],
+         ["CR-01", B("Individual — correction", "Individual — correction")],
+         ["CR-02", B("Non-Individual — correction", "Non-individual — correction")]]
+        .map(r => "<tr><td><b>" + r[0] + "</b></td><td>" + esc(t(r[1])) + "</td></tr>").join("") +
+        "</tbody></table></div>" +
+        '<p class="muted">' + esc(t(B("1 अप्रैल 2026 से पुराने Form 49A/49AA नए आवेदन के लिए नहीं हैं।",
+          "From 1 April 2026, old Form 49A/49AA are not for new applications."))) + "</p>";
+    },
+    bind() {
+      $("#formToolForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const f = ev.target;
+        const form = formFor(f.kind.value, f.work.value);
+        $("#formToolResult").innerHTML = '<div class="card glass"><h3>📝 ' +
+          esc(t(B("आपका फॉर्म:", "Your form:"))) + " " + esc(form) + "</h3><p>" +
+          esc(t(B("यह फॉर्म अधिकृत पोर्टल (Protean / UTIITSL) पर ऑनलाइन भरा जाता है। जमा करने से पहले preview में नाम और जन्मतिथि ध्यान से जाँचें।",
+                  "This form is filled online on an authorised portal (Protean / UTIITSL). Check name and date of birth carefully in the preview before submitting."))) +
+          '</p><div class="row-btns"><a class="btn primary small" href="/apply?service=' +
+          (f.work.value === "correction" ? "pan-correction" : "new-pan") + '">' + esc(t(UI.getHelp)) + "</a></div></div>";
+      });
+    } },
+  { id: "pan-format-validator", icon: "shield",
+    title: B("PAN Format Validator — प्रारूप जाँच", "PAN Format Validator"),
+    short: B("PAN का सिर्फ़ format (5 अक्षर + 4 अंक + 1 अक्षर) browser में जाँचें — नंबर कहीं भेजा या रखा नहीं जाता।",
+             "Check only the PAN format (5 letters + 4 digits + 1 letter) in your browser — the number is never sent or stored."),
+    html() {
+      return '<div class="notice warn">⚠️ ' + esc(t(B(
+        "यह केवल format की जाँच है, असली validity नहीं। PAN असली/सक्रिय है या नहीं, यह केवल आधिकारिक पोर्टल बता सकता है। आपका लिखा नंबर इस browser से बाहर नहीं जाता, store नहीं होता — जाँच के बाद input अपने-आप साफ हो जाता है।",
+        "This checks format only, not real validity. Only the official portal can say whether a PAN is real/active. What you type never leaves this browser and is not stored — the input clears itself after checking."))) + "</div>" +
+        '<form id="panFmtForm" class="form glass mt"><label>' + esc(t(B("PAN प्रारूप लिखें (उदाहरण: ABCDE1234F)", "Type PAN format (example: ABCDE1234F)"))) +
+        '<input name="pan" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE1234F"></label>' +
+        '<div class="row-btns"><button class="btn primary" type="submit">' + esc(t(B("Format जाँचें", "Check Format"))) + "</button>" +
+        '<button class="btn ghost" type="button" id="panFmtClear">' + esc(t(B("तुरंत साफ करें", "Clear Now"))) + "</button></div>" +
+        '<p id="panFmtResult" class="msg" role="status"></p></form>' +
+        "<p class='muted'>" + esc(t(B(
+          "Format: पहले 5 अक्षर, फिर 4 अंक, फिर 1 अक्षर (कुल 10)। चौथा अक्षर धारक का प्रकार बताता है — जैसे P = व्यक्ति, C = कंपनी।",
+          "Format: 5 letters, then 4 digits, then 1 letter (10 total). The 4th letter shows holder type — e.g. P = individual, C = company."))) + "</p>";
+    },
+    bind() {
+      const form = $("#panFmtForm"), result = $("#panFmtResult");
+      const clear = () => { form.pan.value = ""; result.textContent = ""; result.className = "msg"; form.pan.focus(); };
+      $("#panFmtClear").addEventListener("click", clear);
+      form.addEventListener("submit", ev => {
+        ev.preventDefault();
+        const r = panFormatCheck(form.pan.value);
+        form.pan.value = ""; /* number turant saaf — kahin store/bheja nahi gaya */
+        if (r.ok) {
+          result.innerHTML = "✅ " + esc(t(B("Format सही है (5 अक्षर + 4 अंक + 1 अक्षर)।", "Format is correct (5 letters + 4 digits + 1 letter)."))) +
+            (r.holder ? " " + esc(t(B("चौथे अक्षर से प्रकार:", "Holder type from 4th letter:"))) + " <b>" + esc(r.holder) + "</b>." : "") +
+            " " + esc(t(B("यह असली validity की पुष्टि नहीं है — असली जाँच आधिकारिक पोर्टल पर करें। Input साफ कर दिया गया है।",
+                          "This does not confirm real validity — verify on the official portal. Input has been cleared.")));
+          result.className = "msg ok";
+        } else {
+          result.textContent = "❌ " + t(B(
+            "Format सही नहीं है। सही प्रारूप: 5 अक्षर + 4 अंक + 1 अक्षर (कुल 10), जैसे ABCDE1234F। Input साफ कर दिया गया है।",
+            "Format is not correct. Correct format: 5 letters + 4 digits + 1 letter (10 total), e.g. ABCDE1234F. Input has been cleared."));
+          result.className = "msg err";
+        }
+      });
+    } },
+  { id: "application-checklist", icon: "list",
+    title: B("Application Checklist — टिक सूची", "Application Checklist"),
+    short: B("आवेदन से पहले हर चीज़ tick करके तैयारी पूरी करें — प्रगति साथ-साथ दिखेगी।",
+             "Tick everything before applying — progress shows as you go."),
+    html() {
+      return '<form id="checkToolForm" class="form glass"><label>' + esc(t(B("सेवा चुनें", "Choose service"))) +
+        '<select name="service">' + SERVICES.map(s => '<option value="' + s.id + '">' + esc(t(s.title)) + "</option>").join("") +
+        '</select></label><button class="btn primary" type="submit">' + esc(t(B("Checklist बनाएँ", "Build Checklist"))) +
+        '</button></form><div id="checkToolResult" class="mt"></div>';
+    },
+    bind() {
+      $("#checkToolForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const s = svcById(ev.target.service.value) || SERVICES[0];
+        const items = tArr(s.docs).concat([
+          t(B("नाम की वर्तनी सभी दस्तावेज़ों में एक जैसी जाँच ली", "Name spelling checked identical across documents")),
+          t(B("अपना ही मोबाइल और email तैयार है (सूचना उसी पर आएगी)", "Your own mobile and email ready (updates come there)")),
+          t(B("आधिकारिक फीस पोर्टल पर स्वयं जमा करने की तैयारी है", "Ready to pay the official fee yourself on the portal")),
+          t(B("OTP किसी को नहीं बताना है — स्वयं आधिकारिक पोर्टल पर डालना है", "OTP must not be told to anyone — enter it yourself on the official portal"))
+        ]);
+        $("#checkToolResult").innerHTML = "<h3>✅ " + esc(t(s.title)) + " — Checklist</h3>" +
+          '<div class="progress-wrap"><div class="progress-bar" id="checkProgress"></div></div>' +
+          '<p class="muted" id="checkProgressText"></p><div class="check-list">' +
+          items.map((it, i) => '<label class="check check-item"><input type="checkbox" data-check-item="' + i + '"> ' + esc(it) + "</label>").join("") +
+          '</div><div class="row-btns mt"><button class="btn ghost small" type="button" id="checkPrintBtn">🖨️ ' +
+          esc(t(B("Print करें", "Print"))) + '</button><a class="btn primary small" href="/apply?service=' + s.id + '">' +
+          esc(t(UI.getHelp)) + "</a></div>";
+        const update = () => {
+          const boxes = $$("[data-check-item]");
+          const done = boxes.filter(b => b.checked).length;
+          const pct = boxes.length ? Math.round(done * 100 / boxes.length) : 0;
+          $("#checkProgress").style.width = pct + "%";
+          $("#checkProgressText").textContent = done + "/" + boxes.length + " • " + pct + "% " +
+            t(B("तैयारी पूरी", "ready")) + (pct === 100 ? " 🎉 " + t(B("अब आवेदन के लिए तैयार हैं!", "You are ready to apply!")) : "");
+        };
+        $$("[data-check-item]").forEach(b => b.addEventListener("change", update));
+        $("#checkPrintBtn").addEventListener("click", () => window.print());
+        update();
+      });
+    } },
+  { id: "ao-code-guide", icon: "code",
+    title: B("AO Code Guide", "AO Code Guide"),
+    short: B("Assessing Officer code क्या है, आवेदन में कहाँ लगता है और सही कैसे चुनें।",
+             "What the Assessing Officer code is, where it is used, and how to choose it."),
+    html() {
+      const page = PAGES["information/ao-code"];
+      return page.sections.map(sec => "<h2>" + esc(t(sec.h)) + "</h2>" +
+        (sec.p ? "<p>" + esc(t(sec.p)) + "</p>" : "") +
+        (sec.items ? "<ul>" + tArr(sec.items).map(i => "<li>" + esc(i) + "</li>").join("") + "</ul>" : "")).join("") +
+        '<div class="notice">' + esc(t(B(
+          "AO code हम नहीं बता सकते और कोई सूची यहाँ नहीं दी गई है — सही code आवेदन के समय आधिकारिक पोर्टल शहर/पता के अनुसार दिखाता है। वही चुनें।",
+          "We cannot tell your AO code and no list is given here — the official portal shows the right code by city/address at application time. Choose that."))) + "</div>";
+    },
+    bind() {} },
+  { id: "pan-center-locator", icon: "pin",
+    title: B("PAN Center Locator Guide", "PAN Center Locator Guide"),
+    short: B("अपने शहर का अधिकृत PAN सेवा केंद्र आधिकारिक वेबसाइट से कैसे खोजें और वहाँ क्या सावधानी रखें।",
+             "How to find an authorised PAN service center in your city on official websites, and precautions there."),
+    html() {
+      const page = PAGES["information/centers"];
+      return page.sections.map(sec => "<h2>" + esc(t(sec.h)) + "</h2>" +
+        (sec.p ? "<p>" + esc(t(sec.p)) + "</p>" : "") +
+        (sec.items ? "<ul>" + tArr(sec.items).map(i => "<li>" + esc(i) + "</li>").join("") + "</ul>" : "")).join("") +
+        "<h3>" + esc(t(B("आधिकारिक केंद्र खोज (Official Center Search)", "Official Center Search"))) + "</h3>" +
+        officialLinkList(["protean", "utiitsl", "incometax"]) +
+        '<div class="notice warn">⚠️ ' + esc(t(B(
+          "हम किसी केंद्र की सूची या पता नहीं देते — केवल आधिकारिक वेबसाइट की खोज पर भरोसा करें। केंद्र पर सरकारी फीस और केंद्र शुल्क अलग-अलग पूछकर रसीद लें।",
+          "We do not list any center or address — trust only the official website search. At a center, ask government fee and center charge separately and take a receipt."))) + "</div>";
+    },
+    bind() {} }
+];
+function toolById(id) { return TOOLS.find(x => x.id === id); }
+function toolsIndexHtml() {
+  return pageHero([["/", t(UI.home)], [null, t(B("Free PAN Tools", "Free PAN Tools"))]],
+    t(B("Free PAN Tools — मुफ़्त सहायता औज़ार", "Free PAN Tools")),
+    t(B("बिना खाता, बिना शुल्क, बिना PAN नंबर दिए — दस्तावेज़, पात्रता, फॉर्म और format की जाँच browser में ही।",
+        "No account, no charge, no PAN number needed — document, eligibility, form and format checks right in your browser."))) +
+  '<section class="page-body"><div class="wrap"><div class="grid">' + TOOLS.map(toolCard).join("") +
+  '</div><div class="notice warn mt">⚠️ ' + esc(t(B(
+    "ये tools केवल मार्गदर्शन हैं — असली आवेदन, फीस और OTP केवल आधिकारिक पोर्टल पर। यह स्वतंत्र वेबसाइट है, सरकारी नहीं।",
+    "These tools are guidance only — real application, fee and OTP only on the official portal. This is an independent website, not a government one."))) +
+  "</div></div></section>" + ctaBand();
+}
+
+/* ---------- Live animation helpers (count-up) ---------- */
+function initCountUp() {
+  const els = $$("[data-count]");
+  if (!els.length) return;
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const run = el => {
+    const target = Number(el.dataset.count || 0);
+    if (reduced || !target) { el.textContent = target; return; }
+    const start = performance.now(), dur = 900;
+    const step = now => {
+      const p = Math.min(1, (now - start) / dur);
+      el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  if (!("IntersectionObserver" in window)) { els.forEach(run); return; }
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(e => { if (e.isIntersecting) { run(e.target); io.unobserve(e.target); } });
+  }, { threshold: 0.35 });
+  els.forEach(el => io.observe(el));
+}
+
 /* ---------- Router (clean URLs) ---------- */
 const ROUTE_META = {
   "/": [B("PAN Card Services & Assistance — PAN Seva Sahayata", "PAN Card Services & Assistance — PAN Seva Sahayata"),
@@ -1657,6 +3026,14 @@ const ROUTE_META = {
   "/apply": [B("सहायता अनुरोध — PAN Seva Sahayata", "Apply for Assistance — PAN Seva Sahayata"),
         B("3 चरणों में PAN सहायता अनुरोध भेजें। PAN/Aadhaar नंबर या OTP नहीं मांगा जाता।",
           "Send a PAN assistance request in 3 steps. PAN/Aadhaar numbers or OTP are never asked.")],
+  "/tools": [B("Free PAN Tools — PAN Seva Sahayata", "Free PAN Tools — PAN Seva Sahayata"),
+        B("मुफ़्त PAN tools: document checker, eligibility checker, form assistant, PAN format validator, checklist, AO code और center locator guide।",
+          "Free PAN tools: document checker, eligibility checker, form assistant, PAN format validator, checklist, AO code and center locator guides.")],
+  "/pay": [B("PAN Seva Pay Checkout — PAN Seva Sahayata", "PAN Seva Pay Checkout — PAN Seva Sahayata"),
+        B("PAN Seva Pay: QR या UPI app से सेवा शुल्क दें और UTR जमा करें। Paid केवल admin verification के बाद।",
+          "Pay the service charge by UPI and submit UTR. Paid only after admin verification.")],
+  "/receipt": [B("भुगतान रसीद — PAN Seva Sahayata", "Payment Receipt — PAN Seva Sahayata"),
+        B("Verified सेवा शुल्क भुगतान की रसीद।", "Receipt for verified service-charge payment.")],
   "/account": [B("My Account — PAN Seva Sahayata", "My Account — PAN Seva Sahayata"),
         B("Login/Register — अपने अनुरोध, टिकट और सूचनाएँ देखें।", "Login/Register — see your requests, tickets and notifications.")]
 };
@@ -1676,6 +3053,7 @@ function notFoundHtml() {
   '</div><p class="mt"><a class="btn primary" href="/">' + esc(t(UI.home)) + "</a></p></div></section>";
 }
 async function renderRoute(scroll) {
+  if (checkoutTimer) { clearInterval(checkoutTimer); checkoutTimer = null; }
   let path = location.pathname.replace(/\/+$/, "") || "/";
   const app = $("#app");
   const params = new URLSearchParams(location.search);
@@ -1685,6 +3063,7 @@ async function renderRoute(scroll) {
     loadNews().then(list => { const box = $("#homeNews"); if (box) box.innerHTML = newsCards(list, 3); });
   } else if (path === "/services") {
     app.innerHTML = servicesIndexHtml();
+    bindServicesSearch();
   } else if (path.startsWith("/services/")) {
     const s = svcById(path.slice(10));
     if (s) {
@@ -1711,6 +3090,21 @@ async function renderRoute(scroll) {
   } else if (path === "/support/contact" || path === "/support/complaint") {
     app.innerHTML = contactPageHtml(path.endsWith("complaint") ? "complaint" : "contact");
     $("#ticketForm").addEventListener("submit", submitTicket);
+  } else if (path === "/tools") {
+    app.innerHTML = toolsIndexHtml();
+  } else if (path.startsWith("/tools/")) {
+    const tool = toolById(path.slice(7));
+    if (tool) {
+      app.innerHTML = toolShell(tool, tool.html());
+      tool.bind();
+      meta = [B(t(tool.title) + " — PAN Seva Sahayata", t(tool.title) + " — PAN Seva Sahayata"), tool.short];
+    } else app.innerHTML = notFoundHtml();
+  } else if (path === "/pay") {
+    app.innerHTML = payPageHtml(params);
+    bindPayPage(params);
+  } else if (path === "/receipt") {
+    app.innerHTML = receiptPageHtml(params);
+    bindReceiptPage(params);
   } else if (path === "/account") {
     app.innerHTML = accountPageHtml();
     renderAccount();
@@ -1727,6 +3121,10 @@ async function renderRoute(scroll) {
             B("यह पृष्ठ मौजूद नहीं है।", "This page does not exist.")];
   }
   if (meta) setMeta(path, t(meta[0]), t(meta[1]));
+  app.classList.remove("page-enter");
+  void app.offsetWidth; /* animation dobara chalane ke liye reflow */
+  app.classList.add("page-enter");
+  initCountUp();
   const mn = $("#mobileNav");
   if (mn) mn.classList.remove("open");
   const mb = $("#menuBtn");
@@ -1742,7 +3140,7 @@ function legacyHashRedirect() {
   const h = location.hash || "";
   if (!h || h === "#") return false;
   const map = {
-    "#home": "/", "#services": "/services", "#apply": "/apply", "#track": "/support/track-request",
+    "#home": "/", "#services": "/services", "#tools": "/tools", "#apply": "/apply", "#track": "/support/track-request",
     "#account": "/account", "#documents": "/information/documents", "#fees": "/information/fees",
     "#faq": "/information/faq", "#contact": "/support/contact", "#about": "/about",
     "#privacy": "/privacy", "#terms": "/terms"

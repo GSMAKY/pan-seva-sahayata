@@ -57,6 +57,22 @@
       "destination": "/"
     },
     {
+      "source": "/tools",
+      "destination": "/"
+    },
+    {
+      "source": "/tools/:slug",
+      "destination": "/"
+    },
+    {
+      "source": "/pay",
+      "destination": "/"
+    },
+    {
+      "source": "/receipt",
+      "destination": "/"
+    },
+    {
       "source": "/:path*",
       "destination": "/"
     }

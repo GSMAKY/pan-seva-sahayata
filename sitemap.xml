@@ -28,4 +28,12 @@
   <url><loc>https://panseva.vercel.app/refund-policy</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://panseva.vercel.app/help</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://panseva.vercel.app/apply</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/tools</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://panseva.vercel.app/tools/document-checker</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/tools/eligibility-checker</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/tools/form-assistant</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/tools/pan-format-validator</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/tools/application-checklist</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/tools/ao-code-guide</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://panseva.vercel.app/tools/pan-center-locator</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
 </urlset>

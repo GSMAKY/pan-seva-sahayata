@@ -11,9 +11,30 @@ CREATE TABLE IF NOT EXISTS users (
   role          TEXT NOT NULL DEFAULT 'customer'
                 CHECK (role IN ('super_admin','operator','customer')),
   status        TEXT NOT NULL DEFAULT 'active'
-                CHECK (status IN ('active','suspended')),
+                CHECK (status IN ('active','suspended','pending','rejected')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Migration (purani site): operator approval ke liye status me pending/rejected jodo.
+-- Purana check constraint (bina pending wala) surakshit tareeke se drop karke naya lagta hai.
+-- Dobara chalane par kuch nahi bigadta (idempotent).
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN SELECT conname FROM pg_constraint
+    WHERE conrelid = 'users'::regclass AND contype = 'c'
+      AND pg_get_constraintdef(oid) LIKE '%status%'
+      AND pg_get_constraintdef(oid) LIKE '%suspended%'
+      AND pg_get_constraintdef(oid) NOT LIKE '%pending%'
+  LOOP
+    EXECUTE format('ALTER TABLE users DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'users'::regclass AND conname = 'users_status_check') THEN
+    ALTER TABLE users ADD CONSTRAINT users_status_check
+      CHECK (status IN ('active','suspended','pending','rejected'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS applications (
   id                SERIAL PRIMARY KEY,
@@ -36,6 +57,28 @@ CREATE TABLE IF NOT EXISTS applications (
 CREATE INDEX IF NOT EXISTS idx_applications_mobile ON applications(mobile);
 CREATE INDEX IF NOT EXISTS idx_applications_status ON applications(status);
 CREATE INDEX IF NOT EXISTS idx_applications_operator ON applications(assigned_operator);
+
+-- Payment (apna UPI system): customer UTR submit karta hai, Super Admin verify karta hai.
+-- amount rupees me integer hai. Card detail kabhi store nahi hoti.
+CREATE TABLE IF NOT EXISTS payments (
+  id             SERIAL PRIMARY KEY,
+  application_id INTEGER REFERENCES applications(id) ON DELETE SET NULL,
+  ref            TEXT NOT NULL,
+  customer_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  name           TEXT NOT NULL DEFAULT '',
+  mobile         TEXT NOT NULL,
+  amount         INTEGER NOT NULL CHECK (amount > 0),
+  utr            TEXT NOT NULL UNIQUE,
+  status         TEXT NOT NULL DEFAULT 'submitted'
+                 CHECK (status IN ('submitted','paid','rejected')),
+  note           TEXT NOT NULL DEFAULT '',
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  verified_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  verified_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
+CREATE INDEX IF NOT EXISTS idx_payments_customer ON payments(customer_id);
+CREATE INDEX IF NOT EXISTS idx_payments_ref_mobile ON payments(ref, mobile);
 
 CREATE TABLE IF NOT EXISTS application_events (
   id             SERIAL PRIMARY KEY,
@@ -90,11 +133,30 @@ CREATE TABLE IF NOT EXISTS api_keys (
 );
 
 CREATE TABLE IF NOT EXISTS services (
-  id     SERIAL PRIMARY KEY,
-  slug   TEXT NOT NULL UNIQUE,
-  name   TEXT NOT NULL,
-  active BOOLEAN NOT NULL DEFAULT true
+  id          SERIAL PRIMARY KEY,
+  slug        TEXT NOT NULL UNIQUE,
+  name        TEXT NOT NULL,
+  active      BOOLEAN NOT NULL DEFAULT true,
+  category    TEXT NOT NULL DEFAULT 'application',
+  provider    TEXT NOT NULL DEFAULT 'native'
+              CHECK (provider IN ('native','official_link','api_pending')),
+  maintenance BOOLEAN NOT NULL DEFAULT false
 );
+
+-- Migration (purani site): Service Control ke naye column, idempotent.
+ALTER TABLE services ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'application';
+-- Category ke naam frontend se ek jaise: application / verification / tools.
+ALTER TABLE services ALTER COLUMN category SET DEFAULT 'application';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'native';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS maintenance BOOLEAN NOT NULL DEFAULT false;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'services'::regclass AND conname = 'services_provider_check') THEN
+    ALTER TABLE services ADD CONSTRAINT services_provider_check
+      CHECK (provider IN ('native','official_link','api_pending'));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS pricing (
   id                SERIAL PRIMARY KEY,
@@ -104,14 +166,26 @@ CREATE TABLE IF NOT EXISTS pricing (
 );
 
 -- Default services + pricing (service_charge super admin panel se badla ja sakta hai)
-INSERT INTO services (slug, name) VALUES
-  ('new-pan','नया PAN आवेदन'),
-  ('correction','PAN Correction / सुधार'),
-  ('reprint','PAN Reprint'),
-  ('epan','e-PAN सहायता'),
-  ('status','PAN Status सहायता'),
-  ('pan-aadhaar','PAN-Aadhaar Link सहायता')
-ON CONFLICT (slug) DO NOTHING;
+-- 4 application + 2 verification PAN sevayein + 7 tools, sab provider 'native'.
+-- Category naam frontend (Services Center) se ek jaise: application/verification/tools.
+-- Dobara chalane par sirf purani 'pan' category naye naam par migrate hoti hai;
+-- admin ki badli category/provider/active/maintenance setting nahi chhedi jati.
+INSERT INTO services (slug, name, category, provider) VALUES
+  ('new-pan','नया PAN आवेदन','application','native'),
+  ('correction','PAN Correction / सुधार','application','native'),
+  ('reprint','PAN Reprint','application','native'),
+  ('epan','e-PAN सहायता','application','native'),
+  ('status','PAN Status सहायता','verification','native'),
+  ('pan-aadhaar','PAN-Aadhaar Link सहायता','verification','native'),
+  ('fee-calculator','Fee Calculator / फीस कैलकुलेटर','tools','native'),
+  ('document-checker','Document Checker / दस्तावेज़ जाँच','tools','native'),
+  ('eligibility','Eligibility Checker / पात्रता जाँच','tools','native'),
+  ('form-assistant','Form Assistant / फॉर्म सहायक','tools','native'),
+  ('pan-format','PAN Format Jaanch','tools','native'),
+  ('ao-code','AO Code Finder / AO कोड खोजें','tools','native'),
+  ('centers','PAN Seva Centers / सेवा केंद्र','tools','native')
+ON CONFLICT (slug) DO UPDATE SET category = EXCLUDED.category
+  WHERE services.category = 'pan';
 
 INSERT INTO pricing (service, official_fee_note, service_charge) VALUES
   ('new-pan','आधिकारिक पोर्टल (Protean/UTIITSL) पर वर्तमान फीस देखें',0),
@@ -119,12 +193,23 @@ INSERT INTO pricing (service, official_fee_note, service_charge) VALUES
   ('reprint','आधिकारिक पोर्टल पर वर्तमान फीस देखें',0),
   ('epan','Instant e-PAN e-Filing पोर्टल पर मुफ़्त है',0),
   ('status','Status देखना मुफ़्त है',0),
-  ('pan-aadhaar','Linking की वर्तमान फीस/नियम e-Filing पोर्टल पर देखें',0)
+  ('pan-aadhaar','Linking की वर्तमान फीस/नियम e-Filing पोर्टल पर देखें',0),
+  ('fee-calculator','Muft tool hai',0),
+  ('document-checker','Muft tool hai',0),
+  ('eligibility','Muft tool hai',0),
+  ('form-assistant','Muft tool hai',0),
+  ('pan-format','Muft tool hai — format jaanch browser me hoti hai, PAN number store nahi hota',0),
+  ('ao-code','Muft tool hai',0),
+  ('centers','Muft tool hai',0)
 ON CONFLICT (service) DO NOTHING;
 
 INSERT INTO settings (key, value) VALUES
   ('maintenance_mode','off'),
-  ('site_notice','')
+  ('site_notice',''),
+  ('upi_id',''),
+  ('upi_name',''),
+  ('gateway_url',''),
+  ('gateway_enabled','off')
 ON CONFLICT (key) DO NOTHING;
 
 -- News & Updates (site pehle se setup hai to sirf ye hissa Neon SQL Editor me chalao)
@@ -153,3 +238,27 @@ INSERT INTO news (title, body, source_url, published, created_at, updated_at) VA
    'PAN-Aadhaar linking से जुड़े वर्तमान नियम और प्रक्रिया की जानकारी Income Tax e-Filing portal पर देखें। कोई भी कदम उठाने से पहले आधिकारिक portal पर ताज़ा स्थिति confirm करें।',
    'https://www.incometax.gov.in', true, now() - interval '3 minutes', now() - interval '3 minutes')
 ON CONFLICT (title) DO NOTHING;
+
+-- PAN Seva Pay: refund requests (customer Paid payment par request karta hai,
+-- Super Admin approve/reject/refunded karta hai; paisa admin haath se UPI par bhejta hai)
+CREATE TABLE IF NOT EXISTS refund_requests (
+  id             SERIAL PRIMARY KEY,
+  payment_id     INTEGER REFERENCES payments(id) ON DELETE SET NULL,
+  application_id INTEGER REFERENCES applications(id) ON DELETE SET NULL,
+  ref            TEXT NOT NULL,
+  customer_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  name           TEXT NOT NULL DEFAULT '',
+  mobile         TEXT NOT NULL,
+  amount         INTEGER NOT NULL CHECK (amount > 0),
+  reason         TEXT NOT NULL DEFAULT '',
+  status         TEXT NOT NULL DEFAULT 'requested'
+                 CHECK (status IN ('requested','approved','rejected','refunded')),
+  admin_note     TEXT NOT NULL DEFAULT '',
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decided_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_refund_requests_status ON refund_requests(status);
+CREATE INDEX IF NOT EXISTS idx_refund_requests_customer ON refund_requests(customer_id);
+CREATE INDEX IF NOT EXISTS idx_refund_requests_payment ON refund_requests(payment_id);
