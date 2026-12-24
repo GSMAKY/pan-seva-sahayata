@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
+<title>PAN Seva Sahayata — PAN Card Services Assistance | नया PAN, सुधार, Reprint</title>
+<meta name="description" content="स्वतंत्र PAN सहायता पोर्टल: नया PAN, PAN correction, reprint, e-PAN सहायता, status और PAN-Aadhaar link की जानकारी, दस्तावेज़ गाइड और आवेदन ट्रैकिंग डेमो। यह सरकारी वेबसाइट नहीं है।">
+<meta name="keywords" content="PAN card, नया PAN, PAN correction, PAN reprint, e-PAN, PAN status, PAN Aadhaar link, Form 93">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://pan-seva-sahayata.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PAN Seva Sahayata — PAN Card Services Assistance">
+<meta property="og:description" content="नया PAN, सुधार, reprint, e-PAN सहायता और status जानकारी एक जगह। स्वतंत्र सहायता पोर्टल, सरकारी वेबसाइट नहीं।">
+<meta property="og:url" content="https://pan-seva-sahayata.vercel.app/">
+<meta property="og:image" content="https://pan-seva-sahayata.vercel.app/logo.svg">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0b2a5b">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css?v=20261224-pan1">
+<script src="app.js?v=20261224-pan1" defer></script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"PAN Seva Sahayata","url":"https://pan-seva-sahayata.vercel.app/","description":"Independent PAN card assistance portal. Not a government website.","inLanguage":["hi","en"]}
+</script>
+</head>
+<body>
+<div class="topbar">⚠️ यह <b>स्वतंत्र सहायता वेबसाइट</b> है — Income Tax Department या किसी सरकारी विभाग की आधिकारिक वेबसाइट नहीं है। PAN केवल अधिकृत माध्यमों (Protean / UTIITSL / e-Filing) से जारी होता है।</div>
+<header class="header">
+  <a class="brand" href="#home"><img src="logo.svg" alt="PAN Seva Sahayata logo" width="44" height="44"><span><b>PAN Seva Sahayata</b><small>PAN Card Services Assistance</small></span></a>
+  <button id="menuBtn" class="menu-btn" aria-label="Menu">☰</button>
+  <nav id="mainNav" class="nav">
+    <a href="#home" data-i18n="navHome">होम</a>
+    <a href="#services" data-i18n="navServices">सेवाएँ</a>
+    <a href="#documents" data-i18n="navDocs">दस्तावेज़ गाइड</a>
+    <a href="#fees" data-i18n="navFees">फीस</a>
+    <a href="#track" data-i18n="navTrack">ट्रैक करें</a>
+    <a href="#faq" data-i18n="navFaq">FAQ</a>
+    <a href="#dashboard" data-i18n="navDash">Dashboard (Demo)</a>
+    <a href="#contact" data-i18n="navContact">संपर्क</a>
+    <button id="langBtn" class="lang-btn" type="button">English</button>
+  </nav>
+</header>
+
+<main>
+<section id="home" class="hero">
+  <div class="hero-text">
+    <span class="badge">Independent Assistance Portal • स्वतंत्र सहायता पोर्टल</span>
+    <h1 data-i18n="heroTitle">PAN Card की सभी सेवाओं में सहायता, एक ही जगह</h1>
+    <p data-i18n="heroSub">नया PAN, नाम/जन्मतिथि सुधार, reprint, e-PAN सहायता और status जानकारी — सही दस्तावेज़, सही प्रक्रिया और आधिकारिक पोर्टल के सीधे लिंक के साथ।</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#apply" data-i18n="heroApply">सहायता अनुरोध भेजें</a>
+      <a class="btn ghost" href="#track" data-i18n="heroTrack">आवेदन ट्रैक करें</a>
+    </div>
+    <ul class="trust">
+      <li>🔒 PAN / Aadhaar नंबर या OTP हम कभी नहीं माँगते</li>
+      <li>🧾 सरकारी फीस और सेवा शुल्क हमेशा अलग-अलग</li>
+      <li>🏛️ आवेदन केवल अधिकृत पोर्टल पर</li>
+    </ul>
+  </div>
+  <div class="hero-card" aria-label="PAN card illustration">
+    <div class="pan-card">
+      <div class="pan-card-top"><span>PERMANENT ACCOUNT NUMBER</span><span class="chip"></span></div>
+      <div class="pan-num">ABCDE1234F</div>
+      <div class="pan-row"><span>नाम / Name<br><b>YOUR NAME</b></span><span>जन्मतिथि / DOB<br><b>01/01/2000</b></span></div>
+      <small>यह केवल उदाहरण कार्ड है — असली PAN नहीं</small>
+    </div>
+  </div>
+</section>
+
+<section id="services" class="section">
+  <h2 data-i18n="servicesTitle">हमारी सेवाएँ <small>Our Services</small></h2>
+  <div id="serviceGrid" class="grid"></div>
+</section>
+
+<section id="serviceDetail" class="section hidden"></section>
+
+<section class="section alt">
+  <h2>आधिकारिक पोर्टल <small>Official Portals — आवेदन यहीं होता है</small></h2>
+  <div class="grid three">
+    <a class="official" href="https://www.incometax.gov.in" target="_blank" rel="noopener noreferrer"><b>Income Tax e-Filing</b><span>Instant e-PAN (मुफ़्त), PAN-Aadhaar link status</span><em>incometax.gov.in ↗</em></a>
+    <a class="official" href="https://tinpan.proteantech.in" target="_blank" rel="noopener noreferrer"><b>Protean (पूर्व NSDL)</b><span>नया PAN, correction, reprint, status</span><em>tinpan.proteantech.in ↗</em></a>
+    <a class="official" href="https://www.pan.utiitsl.com" target="_blank" rel="noopener noreferrer"><b>UTIITSL</b><span>नया PAN, correction, reprint, status</span><em>pan.utiitsl.com ↗</em></a>
+  </div>
+  <div class="notice">
+    <b>नए फॉर्म (1 अप्रैल 2026 से):</b> भारतीय नागरिक (Individual) — <b>Form 93</b>, भारतीय संस्था — <b>Form 94</b>, विदेशी Individual — <b>Form 95</b>, विदेशी संस्था — <b>Form 96</b>, Individual correction — <b>CR-01</b>, Non-Individual correction — <b>CR-02</b>। पुराने Form 49A/49AA अब नए आवेदन के लिए नहीं हैं। अंतिम पुष्टि हमेशा आधिकारिक पोर्टल पर करें।
+  </div>
+</section>
+
+<section id="documents" class="section">
+  <h2>दस्तावेज़ गाइड <small>Document Guide</small></h2>
+  <div class="grid three">
+    <article class="card"><h3>🪪 पहचान प्रमाण</h3><p>Aadhaar, Voter ID, Passport, Driving Licence आदि में से कोई एक — जैसा आधिकारिक पोर्टल पर सूचीबद्ध हो।</p></article>
+    <article class="card"><h3>🏠 पता प्रमाण</h3><p>Aadhaar, बिजली/पानी बिल, बैंक स्टेटमेंट, Passport आदि — हाल का और स्पष्ट।</p></article>
+    <article class="card"><h3>🎂 जन्मतिथि प्रमाण</h3><p>जन्म प्रमाण पत्र, 10वीं मार्कशीट/प्रमाण पत्र, Driving Licence आदि।</p></article>
+    <article class="card"><h3>📷 फोटो व हस्ताक्षर</h3><p>हाल की रंगीन फोटो और साफ हस्ताक्षर (काले/नीले पेन से सफेद कागज़ पर)। e-KYC मार्ग में Aadhaar फोटो उपयोग हो सकती है।</p></article>
+    <article class="card"><h3>🏢 संस्था के लिए</h3><p>Registration/Incorporation प्रमाण पत्र, साझेदारी विलेख आदि — संस्था के प्रकार अनुसार।</p></article>
+    <article class="card warn"><h3>⚠️ सुरक्षा नियम</h3><p>अपना PAN नंबर, Aadhaar नंबर या OTP किसी को न दें — हमें भी नहीं। OTP केवल आधिकारिक पोर्टल पर स्वयं दर्ज करें।</p></article>
+  </div>
+</section>
+
+<section id="fees" class="section alt">
+  <h2>फीस की पारदर्शी जानकारी <small>Fees — Official Fee + Service Charge अलग-अलग</small></h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>सेवा</th><th>आधिकारिक फीस (अधिकृत पोर्टल पर)</th><th>हमारा सेवा शुल्क</th><th>कुल</th></tr></thead>
+    <tbody id="feeTable"></tbody>
+  </table></div>
+  <p class="muted">आधिकारिक फीस समय-समय पर बदल सकती है — भुगतान से पहले आधिकारिक पोर्टल पर वर्तमान फीस अवश्य देखें। Instant e-PAN e-Filing पोर्टल पर मुफ़्त है। सेवा शुल्क केवल हमारी सहायता के लिए है, सरकारी फीस नहीं।</p>
+</section>
+
+<section id="apply" class="section">
+  <h2>सहायता अनुरोध <small>Request Assistance (Demo)</small></h2>
+  <form id="applyForm" class="form" novalidate>
+    <label>पूरा नाम *<input name="name" required maxlength="60" autocomplete="name" placeholder="जैसे: Ramesh Kumar"></label>
+    <label>मोबाइल नंबर *<input name="mobile" required inputmode="numeric" maxlength="10" autocomplete="tel" placeholder="10 अंकों का मोबाइल"></label>
+    <label>सेवा चुनें *<select name="service" id="serviceSelect" required></select></label>
+    <label>नोट (वैकल्पिक)<textarea name="note" maxlength="300" rows="3" placeholder="अपनी ज़रूरत लिखें — PAN/Aadhaar नंबर या OTP यहाँ न लिखें"></textarea></label>
+    <label>दस्तावेज़ फ़ाइल (Demo — केवल फ़ाइल का नाम रखा जाएगा, असली फ़ाइल कहीं अपलोड नहीं होगी)<input type="file" name="doc" accept=".jpg,.jpeg,.png,.pdf"></label>
+    <label class="check"><input type="checkbox" name="consent" required> मैं सहमत हूँ कि यह स्वतंत्र सहायता सेवा है, सरकारी पोर्टल नहीं, और मेरा अनुरोध सहायता के लिए रखा जाएगा। *</label>
+    <button class="btn primary" type="submit">अनुरोध भेजें (Demo)</button>
+    <p id="applyMsg" class="msg" role="status"></p>
+  </form>
+</section>
+
+<section id="track" class="section alt">
+  <h2>आवेदन ट्रैक करें <small>Track Application (Internal Demo Tracking)</small></h2>
+  <p class="muted">यह हमारी आंतरिक सहायता-स्थिति है, सरकारी आवेदन की असली स्थिति नहीं। असली status आधिकारिक पोर्टल (Protean/UTIITSL/e-Filing) पर acknowledgement नंबर से देखें।</p>
+  <form id="trackForm" class="inline-form">
+    <input name="trackId" placeholder="आवेदन ID डालें, जैसे PAN-DEMO-1001" maxlength="30" required>
+    <button class="btn primary" type="submit">स्थिति देखें</button>
+  </form>
+  <div id="trackResult"></div>
+</section>
+
+<section id="dashboard" class="section">
+  <h2>Dashboard <span class="demo-tag">DEMO</span> <small>Customer • Operator • Super Admin</small></h2>
+  <p class="muted">यह डेमो है — डेटा केवल आपके browser (localStorage) में रहता है, सर्वर पर नहीं जाता। असली लॉन्च में सुरक्षित backend, role-based login और login lockout (5 गलत कोशिश = 5 मिनट रोक) लगेगा।</p>
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="customer" type="button">👤 Customer</button>
+    <button class="tab" data-tab="operator" type="button">🧑‍💼 Operator</button>
+    <button class="tab" data-tab="admin" type="button">🛡️ Super Admin</button>
+  </div>
+  <div id="tab-customer" class="tab-panel"></div>
+  <div id="tab-operator" class="tab-panel hidden"></div>
+  <div id="tab-admin" class="tab-panel hidden"></div>
+</section>
+
+<section id="faq" class="section alt">
+  <h2>अक्सर पूछे जाने वाले सवाल <small>FAQ</small></h2>
+  <div id="faqList"></div>
+</section>
+
+<section id="contact" class="section">
+  <h2>संपर्क <small>Contact Us</small></h2>
+  <div class="grid three">
+    <article class="card"><h3>📱 WhatsApp सहायता</h3><p>सहायता अनुरोध के बाद हमारी टीम संपर्क करेगी। (असली नंबर लॉन्च पर जुड़ेगा — Demo)</p></article>
+    <article class="card"><h3>✉️ Email</h3><p>support@example.com (Demo — असली email लॉन्च पर)</p></article>
+    <article class="card"><h3>🕙 समय</h3><p>सोमवार–शनिवार, सुबह 10 – शाम 7 बजे</p></article>
+  </div>
+</section>
+
+<section id="about" class="section alt">
+  <h2>हमारे बारे में <small>About Us</small></h2>
+  <p>हम एक स्वतंत्र PAN सहायता सेवा हैं। हम लोगों को सही दस्तावेज़ तैयार करने, सही फॉर्म चुनने और अधिकृत पोर्टल (Protean, UTIITSL, Income Tax e-Filing) पर आवेदन करने में मार्गदर्शन देते हैं। हम PAN जारी नहीं करते और किसी सरकारी विभाग से संबद्ध नहीं हैं।</p>
+</section>
+
+<section id="privacy" class="section">
+  <h2>Privacy Policy</h2>
+  <p>हम केवल सहायता के लिए आवश्यक न्यूनतम जानकारी (नाम, मोबाइल, सेवा प्रकार) लेते हैं। हम PAN नंबर, Aadhaar नंबर या OTP कभी नहीं माँगते और न ही रखते हैं। डेमो संस्करण में डेटा केवल आपके browser में रहता है। असली लॉन्च पर डेटा सुरक्षित backend में, सहमति के साथ, सीमित समय के लिए रखा जाएगा और काम पूरा होने पर हटाया जाएगा। आपका डेटा बेचा नहीं जाएगा।</p>
+</section>
+
+<section id="terms" class="section alt">
+  <h2>Terms &amp; Conditions</h2>
+  <ul class="terms">
+    <li>यह स्वतंत्र सहायता वेबसाइट है, सरकारी पोर्टल नहीं।</li>
+    <li>PAN आवेदन/सुधार केवल अधिकृत माध्यमों से होता है; हम मार्गदर्शन व सहायता देते हैं।</li>
+    <li>आधिकारिक फीस और हमारा सेवा शुल्क अलग-अलग दिखाया जाएगा; भुगतान से पहले कुल राशि स्पष्ट होगी।</li>
+    <li>गलत जानकारी देने पर आवेदन अस्वीकार हो सकता है, जिसकी ज़िम्मेदारी आवेदक की होगी।</li>
+    <li>OTP हमेशा आवेदक स्वयं आधिकारिक पोर्टल पर दर्ज करेगा।</li>
+    <li>Refund नीति सेवा शुरू होने की स्थिति के अनुसार लॉन्च पर स्पष्ट की जाएगी।</li>
+  </ul>
+</section>
+</main>
+
+<footer class="footer">
+  <div>
+    <b>PAN Seva Sahayata</b>
+    <p>स्वतंत्र सहायता पोर्टल — सरकारी वेबसाइट नहीं। PAN संबंधित असली सेवाएँ: <a href="https://www.incometax.gov.in" target="_blank" rel="noopener noreferrer">incometax.gov.in</a> • <a href="https://tinpan.proteantech.in" target="_blank" rel="noopener noreferrer">Protean</a> • <a href="https://www.pan.utiitsl.com" target="_blank" rel="noopener noreferrer">UTIITSL</a></p>
+  </div>
+  <nav>
+    <a href="#about">About</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#contact">Contact</a><a href="#faq">FAQ</a>
+  </nav>
+  <small>© 2026 PAN Seva Sahayata (Demo MVP)</small>
+</footer>
+<div id="toast" class="toast hidden" role="status"></div>
+</body>
+</html>

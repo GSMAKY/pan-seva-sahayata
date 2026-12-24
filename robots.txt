@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://pan-seva-sahayata.vercel.app/sitemap.xml
