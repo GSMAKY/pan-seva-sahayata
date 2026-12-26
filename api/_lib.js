@@ -84,7 +84,15 @@ function maskKey(plain) {
 
 // ---- Validation ----
 const MOBILE_RE = /^[6-9]\d{9}$/;
-function validMobile(m) { return MOBILE_RE.test(String(m || '').trim()); }
+// +91 / 91 / 0 prefix aur spaces-dash ke saath aaya number bhi wahi 10-digit
+// mobile mana jaye, taaki setup/login/register me ek hi account mile.
+function normalizeMobile(v) {
+  let d = String(v == null ? '' : v).replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+}
+function validMobile(m) { return MOBILE_RE.test(normalizeMobile(m)); }
 function cleanText(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 300); }
 // Note/message me PAN ya Aadhaar jaisa number likha ho to rok do
 function containsSensitive(v) {
@@ -115,6 +123,6 @@ function makeRef() {
 
 module.exports = {
   db, secret, hashPassword, verifyPassword, signToken, verifyToken,
-  encryptText, decryptText, maskKey, validMobile, cleanText, containsSensitive,
+  encryptText, decryptText, maskKey, validMobile, normalizeMobile, cleanText, containsSensitive,
   loginBlocked, loginFailed, loginOk, makeRef
 };

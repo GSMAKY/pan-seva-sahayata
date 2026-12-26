@@ -137,12 +137,17 @@ module.exports = async (req, res) => {
     if (action === 'setup_admin') {
       const admins = await sql`SELECT COUNT(*)::int AS c FROM users WHERE role = 'super_admin'`;
       if (admins[0].c > 0) return fail(res, 403, 'Super Admin pehle se bana hai. Setup band hai.');
-      const name = L.cleanText(body.name, 60), mobile = L.cleanText(body.mobile, 10);
+      const name = L.cleanText(body.name, 60), mobile = L.normalizeMobile(body.mobile);
       const email = L.cleanText(body.email, 120), pw = String(body.password || '');
       if (name.length < 2 || !L.validMobile(mobile)) return fail(res, 400, 'Sahi naam aur 10-digit mobile daalo');
       if (pw.length < 8) return fail(res, 400, 'Password kam se kam 8 akshar ka rakho');
+      // Mobile pehle se register hai to wahi user Super Admin ban jaye
       const rows = await sql`INSERT INTO users (name, mobile, email, password_hash, role)
         VALUES (${name}, ${mobile}, ${email || null}, ${L.hashPassword(pw)}, 'super_admin')
+        ON CONFLICT (mobile) DO UPDATE SET name = EXCLUDED.name,
+          email = COALESCE(EXCLUDED.email, users.email),
+          password_hash = EXCLUDED.password_hash,
+          role = 'super_admin', status = 'active'
         RETURNING id, name, mobile, email, role, status`;
       await audit(sql, rows[0].id, 'setup_admin', 'Pehla Super Admin bana');
       return ok(res, { token: L.signToken(rows[0]), user: publicUser(rows[0]) });
@@ -150,7 +155,7 @@ module.exports = async (req, res) => {
 
     if (action === 'register') {
       if (maintenance) return fail(res, 503, 'Website maintenance me hai, thodi der baad try karo');
-      const name = L.cleanText(body.name, 60), mobile = L.cleanText(body.mobile, 10);
+      const name = L.cleanText(body.name, 60), mobile = L.normalizeMobile(body.mobile);
       const email = L.cleanText(body.email, 120), pw = String(body.password || '');
       // Role sirf customer (default) ya operator. Super Admin register se kabhi nahi banta.
       const roleRaw = L.cleanText(body.role, 30).toLowerCase();
@@ -178,7 +183,7 @@ module.exports = async (req, res) => {
     }
 
     if (action === 'login') {
-      const mobile = L.cleanText(body.mobile, 10), pw = String(body.password || '');
+      const mobile = L.normalizeMobile(body.mobile), pw = String(body.password || '');
       const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
       const key = mobile + '|' + ip;
       if (L.loginBlocked(key)) return fail(res, 429, 'Bahut galat koshish. 5 minute baad try karo.');
@@ -199,7 +204,7 @@ module.exports = async (req, res) => {
 
     if (action === 'assistance') {
       if (maintenance) return fail(res, 503, 'Website maintenance me hai, thodi der baad try karo');
-      const name = L.cleanText(body.name, 60), mobile = L.cleanText(body.mobile, 10);
+      const name = L.cleanText(body.name, 60), mobile = L.normalizeMobile(body.mobile);
       const service = L.cleanText(body.service, 40), note = L.cleanText(body.note, 300);
       const docName = L.cleanText(body.doc_name, 120);
       if (name.length < 2 || !L.validMobile(mobile)) return fail(res, 400, 'Sahi naam aur 10-digit mobile daalo');
@@ -235,7 +240,7 @@ module.exports = async (req, res) => {
     }
 
     if (action === 'track') {
-      const ref = L.cleanText(body.ref, 20).toUpperCase(), mobile = L.cleanText(body.mobile, 10);
+      const ref = L.cleanText(body.ref, 20).toUpperCase(), mobile = L.normalizeMobile(body.mobile);
       if (!ref || !L.validMobile(mobile)) return fail(res, 400, 'Application ID aur wahi mobile daalo jo अनुरोध me diya tha');
       const rows = await sql`SELECT id, ref, name, service, status, payment_status, created_at, updated_at
         FROM applications WHERE ref = ${ref} AND mobile = ${mobile}`;
@@ -249,7 +254,7 @@ module.exports = async (req, res) => {
     // Login ho ya na ho chalega, lekin application ref + wahi mobile match zaroori hai.
     // Yahan application Paid NAHI hota — Super Admin verify kare tabhi Paid hoga.
     if (action === 'payment_submit') {
-      const ref = L.cleanText(body.ref, 20).toUpperCase(), mobile = L.cleanText(body.mobile, 10);
+      const ref = L.cleanText(body.ref, 20).toUpperCase(), mobile = L.normalizeMobile(body.mobile);
       const amount = Number(body.amount);
       const utr = L.cleanText(body.utr, 40).toUpperCase().replace(/[\s-]/g, '');
       const note = L.cleanText(body.note, 200);
@@ -299,7 +304,7 @@ module.exports = async (req, res) => {
     }
 
     if (action === 'ticket_create') {
-      const name = L.cleanText(body.name, 60), mobile = L.cleanText(body.mobile, 10);
+      const name = L.cleanText(body.name, 60), mobile = L.normalizeMobile(body.mobile);
       const subject = L.cleanText(body.subject, 120), message = L.cleanText(body.message, 1000);
       if (name.length < 2 || !L.validMobile(mobile) || subject.length < 3 || message.length < 5)
         return fail(res, 400, 'Naam, mobile, vishay aur sandesh sahi se bharo');
@@ -487,7 +492,7 @@ module.exports = async (req, res) => {
       }
 
       if (action === 'admin_operator_create') {
-        const name = L.cleanText(body.name, 60), mobile = L.cleanText(body.mobile, 10);
+        const name = L.cleanText(body.name, 60), mobile = L.normalizeMobile(body.mobile);
         const email = L.cleanText(body.email, 120), pw = String(body.password || '');
         if (name.length < 2 || !L.validMobile(mobile) || pw.length < 6)
           return fail(res, 400, 'Naam, 10-digit mobile aur 6+ akshar password daalo');
