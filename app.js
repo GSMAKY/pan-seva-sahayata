@@ -1286,13 +1286,14 @@ function authFormHtml(mode) {
       : esc(t(B("🔐 Login करें", "🔐 Login")))) + "</h3>" +
     roleCards +
     (mode !== "login" ? '<label>' + esc(t(B("पूरा नाम *", "Full name *"))) + '<input name="name" required maxlength="60" autocomplete="name"></label>' : "") +
-    '<label>' + esc(t(B("मोबाइल नंबर *", "Mobile number *"))) + '<input name="mobile" required maxlength="10" inputmode="numeric" autocomplete="tel"></label>' +
+    '<label>' + esc(t(B("मोबाइल नंबर *", "Mobile number *"))) + '<input name="mobile" required maxlength="13" inputmode="tel" autocomplete="tel" pattern="[0-9+ -]{10,13}" placeholder="9876543210"><small class="field-hint">' + esc(t(B("10 अंकों का मोबाइल दें — आगे +91 या 0 लगा हो तो भी चलेगा।", "Enter the 10-digit mobile — a leading +91 or 0 is fine too."))) + "</small></label>" +
     (mode !== "login" ? '<label>Email (' + esc(t(B("वैकल्पिक", "optional"))) + ')<input name="email" type="email" maxlength="120" autocomplete="email"></label>' : "") +
-    '<label>Password *<input name="password" type="password" required minlength="' + (setup ? 8 : 6) + '" autocomplete="' + (mode === "login" ? "current-password" : "new-password") + '"></label>' +
+    '<label>Password *<span class="pw-wrap"><input name="password" type="password" required minlength="' + (setup ? 8 : 6) + '" autocomplete="' + (mode === "login" ? "current-password" : "new-password") + '">' +
+    '<button type="button" class="pw-toggle" data-pw-toggle aria-pressed="false">' + esc(t(B("दिखाएँ", "Show"))) + "</button></span></label>" +
     '<button class="btn primary" type="submit">' + (setup ? "Super Admin बनाएँ"
       : mode === "register" ? esc(t(B("खाता बनाएँ", "Create Account"))) : "Login") + "</button>" +
-    '<p id="authMsg" class="msg" role="status"></p>' +
-    (setup ? '<p class="muted">Super Admin बनते ही ये setup अपने-आप बंद हो जाएगा।</p>' :
+    '<p id="authMsg" class="msg" role="status" aria-live="polite"></p>' +
+    (setup ? '<p class="muted">Super Admin बनते ही ये setup अपने-आप बंद हो जाएगा। यदि ये मोबाइल पहले से register है तो वही खाता Super Admin बन जाएगा और ऊपर दिया password ही उसका नया password होगा।</p>' :
       '<p class="muted">' + (mode === "login"
         ? esc(t(B("खाता नहीं है?", "No account?"))) + ' <a href="/account?mode=register" data-auth="register">' + esc(t(B("नया खाता बनाएँ", "Create account"))) + "</a>"
         : esc(t(B("खाता है?", "Have an account?"))) + ' <a href="/account" data-auth="login">Login ' + esc(t(B("करें", ""))) + "</a>") + "</p>") +
@@ -1301,12 +1302,15 @@ function authFormHtml(mode) {
 async function submitAuth(ev) {
   ev.preventDefault();
   const f = ev.target, mode = f.dataset.mode, msg = $("#authMsg");
+  const submitBtn = f.querySelector('button[type="submit"]');
+  if (submitBtn && submitBtn.disabled) return;
+  if (submitBtn) submitBtn.disabled = true;
   msg.textContent = t(B("कृपया रुकें…", "Please wait…")); msg.className = "msg";
   const role = f.role ? f.role.value : "customer";
   try {
     const action = mode === "setup" ? "setup_admin" : mode;
     const payload = {
-      name: f.name ? f.name.value.trim() : "", mobile: f.mobile.value.trim(),
+      name: f.name ? f.name.value.trim() : "", mobile: normalizeMobileInput(f.mobile.value),
       email: f.email ? f.email.value.trim() : "", password: f.password.value
     };
     if (mode === "register") payload.role = role;
@@ -1340,7 +1344,15 @@ async function submitAuth(ev) {
       msg.textContent = "❌ " + m;
     }
     msg.className = "msg err";
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
+}
+function normalizeMobileInput(v) {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return d;
 }
 function logout() { setSession("", null); renderAccount(); toast("Logout हो गया"); }
 async function renderAccount() {
@@ -3158,6 +3170,18 @@ function legacyHashRedirect() {
 
 /* ---------- Init ---------- */
 document.addEventListener("click", ev => {
+  const pwT = ev.target.closest("[data-pw-toggle]");
+  if (pwT) {
+    const inp = pwT.parentElement.querySelector('input[name="password"]');
+    if (inp) {
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      pwT.setAttribute("aria-pressed", show ? "true" : "false");
+      pwT.textContent = show ? t(B("छिपाएँ", "Hide")) : t(B("दिखाएँ", "Show"));
+      inp.focus();
+    }
+    return;
+  }
   const auth = ev.target.closest("[data-auth]");
   if (auth) {
     ev.preventDefault();

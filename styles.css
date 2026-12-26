@@ -495,3 +495,13 @@ input:focus,select:focus,textarea:focus{background:#fff}
   .pay-timer{margin-left:0}
   .pay-steps li{flex-basis:44%}
 }
+
+/* Auth form: password show/hide + field hint (2026-12-27) */
+.field-hint{font-weight:600;font-size:12.5px;color:var(--muted)}
+.pw-wrap{position:relative;display:block}
+.pw-wrap input{padding-right:84px}
+.pw-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:1.5px solid var(--line);
+  background:var(--sky2);color:var(--navy);border-radius:8px;padding:6px 12px;font:inherit;
+  font-size:13px;font-weight:800;cursor:pointer;min-height:36px}
+.pw-toggle:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.form button[type="submit"]:disabled{opacity:.55;cursor:wait}
