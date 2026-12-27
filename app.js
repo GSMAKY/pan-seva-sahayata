@@ -641,15 +641,15 @@ function renderHeader() {
       '<a class="hide-sm" href="/support/contact">📞 ' + esc(t(UI.support)) + "</a>" +
       '<span class="spacer"></span>' +
       '<span class="lang-switch" role="group" aria-label="Language">' +
-        '<button type="button" data-lang="hi" class="' + (LANG === "hi" ? "active" : "") + '">हिंदी</button>' +
-        '<button type="button" data-lang="en" class="' + (LANG === "en" ? "active" : "") + '">English</button></span>' +
+        '<button type="button" data-lang="hi" aria-pressed="' + (LANG === "hi") + '" class="' + (LANG === "hi" ? "active" : "") + '">हिंदी</button>' +
+        '<button type="button" data-lang="en" aria-pressed="' + (LANG === "en") + '" class="' + (LANG === "en" ? "active" : "") + '">English</button></span>' +
       (ME ? '<a href="/account">' + esc(accountLabel) + "</a>"
           : '<a href="/account">' + esc(t(UI.login)) + '</a><a href="/account?mode=register">' + esc(t(UI.register)) + "</a>") +
     "</div></div>" +
     '<header class="header"><div class="wrap">' +
       '<a class="brand" href="/"><img src="/logo.svg" alt="PAN Seva Sahayata logo" width="50" height="50">' +
       "<span><b>PAN SEVA SAHAYATA</b><small>PAN Card Services Assistance</small></span></a>" +
-      '<button id="menuBtn" class="menu-btn" type="button" aria-label="Menu" aria-expanded="false">☰</button>' +
+      '<button id="menuBtn" class="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobileNav">☰</button>' +
       '<nav class="main-nav" aria-label="Main">' + menu.map(m => {
         if (!m.items) return '<div class="nav-item"><a class="nav-link" href="' + m.href + '">' + esc(m.label) + "</a></div>";
         return '<div class="nav-item"><button type="button" class="nav-link" aria-haspopup="true" aria-expanded="false">' +
@@ -713,11 +713,11 @@ function renderFooter() {
         ["/updates", t(B("Rules / Updates", "Rules / Updates"))],
         ["/information/faq", "FAQ"]
       ]) +
-      col(t(B("Useful Links", "Useful Links")), [
+      col(t(B("उपयोगी लिंक", "Useful Links")), [
         ["https://www.incometax.gov.in", "Income Tax e-Filing ↗"],
         ["https://tinpan.proteantech.in", "Protean (NSDL) ↗"],
         ["https://www.pan.utiitsl.com", "UTIITSL ↗"],
-        ["/tools", t(B("Free PAN Tools", "Free PAN Tools"))],
+        ["/tools", t(B("मुफ़्त PAN टूल्स", "Free PAN Tools"))],
         ["/information/ao-code", t(B("AO Code गाइड", "AO Code Guide"))],
         ["/information/centers", t(B("सेवा केंद्र गाइड", "Center Guide"))]
       ]) +
@@ -731,7 +731,7 @@ function renderFooter() {
       ]) +
     '</div><div class="footer-bottom"><div class="wrap">' +
       "<span>© 2026 PAN Seva Sahayata — " + esc(t(B("स्वतंत्र सहायता सेवा, सरकारी वेबसाइट नहीं", "Independent assistance service, not a government website"))) + "</span>" +
-      '<span><a href="/about">About</a> • <a href="/privacy">Privacy</a> • <a href="/terms">Terms</a> • <a href="/sitemap.xml">Sitemap</a></span>' +
+      '<span><a href="/about">' + esc(t(B("हमारे बारे में", "About"))) + '</a> • <a href="/privacy">' + esc(t(B("गोपनीयता", "Privacy"))) + '</a> • <a href="/terms">' + esc(t(B("शर्तें", "Terms"))) + '</a> • <a href="/sitemap.xml">Sitemap</a></span>' +
     "</div></div></footer>";
 }
 function applySiteBars() {
@@ -1286,9 +1286,9 @@ function authFormHtml(mode) {
       : esc(t(B("🔐 Login करें", "🔐 Login")))) + "</h3>" +
     roleCards +
     (mode !== "login" ? '<label>' + esc(t(B("पूरा नाम *", "Full name *"))) + '<input name="name" required maxlength="60" autocomplete="name"></label>' : "") +
-    '<label>' + esc(t(B("मोबाइल नंबर *", "Mobile number *"))) + '<input name="mobile" required maxlength="13" inputmode="tel" autocomplete="tel" pattern="[0-9+ -]{10,13}" placeholder="9876543210"><small class="field-hint">' + esc(t(B("10 अंकों का मोबाइल दें — आगे +91 या 0 लगा हो तो भी चलेगा।", "Enter the 10-digit mobile — a leading +91 or 0 is fine too."))) + "</small></label>" +
-    (mode !== "login" ? '<label>Email (' + esc(t(B("वैकल्पिक", "optional"))) + ')<input name="email" type="email" maxlength="120" autocomplete="email"></label>' : "") +
-    '<label>Password *<span class="pw-wrap"><input name="password" type="password" required minlength="' + (setup ? 8 : 6) + '" autocomplete="' + (mode === "login" ? "current-password" : "new-password") + '">' +
+    '<label>' + esc(t(B("मोबाइल नंबर *", "Mobile number *"))) + '<input name="mobile" required maxlength="13" inputmode="tel" autocomplete="tel" enterkeyhint="next" autocapitalize="off" spellcheck="false" pattern="[0-9+ -]{10,13}" placeholder="9876543210"><small class="field-hint">' + esc(t(B("10 अंकों का मोबाइल दें — आगे +91 या 0 लगा हो तो भी चलेगा।", "Enter the 10-digit mobile — a leading +91 or 0 is fine too."))) + "</small></label>" +
+    (mode !== "login" ? '<label>Email (' + esc(t(B("वैकल्पिक", "optional"))) + ')<input name="email" type="email" maxlength="120" autocomplete="email" enterkeyhint="next" autocapitalize="off" spellcheck="false"></label>' : "") +
+    '<label>Password *<span class="pw-wrap"><input name="password" type="password" required minlength="' + (setup ? 8 : 6) + '" enterkeyhint="go" autocomplete="' + (mode === "login" ? "current-password" : "new-password") + '">' +
     '<button type="button" class="pw-toggle" data-pw-toggle aria-pressed="false">' + esc(t(B("दिखाएँ", "Show"))) + "</button></span></label>" +
     '<button class="btn primary" type="submit">' + (setup ? "Super Admin बनाएँ"
       : mode === "register" ? esc(t(B("खाता बनाएँ", "Create Account"))) : "Login") + "</button>" +
@@ -3226,6 +3226,12 @@ async function init() {
     try { const out = await api("me"); setSession(TOKEN, out.user); }
     catch (e) { setSession("", null); }
     if (location.pathname === "/account") renderAccount();
+  }
+  const backTop = $("#backTop");
+  if (backTop) {
+    const onScroll = () => backTop.classList.toggle("hidden", window.scrollY < 600);
+    window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+    backTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
   }
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(() => {}); }
 }

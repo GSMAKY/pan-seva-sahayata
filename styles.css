@@ -505,3 +505,15 @@ input:focus,select:focus,textarea:focus{background:#fff}
   font-size:13px;font-weight:800;cursor:pointer;min-height:36px}
 .pw-toggle:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
 .form button[type="submit"]:disabled{opacity:.55;cursor:wait}
+
+/* Website team 2026-12-27: skip-link, back-to-top, safe-area */
+.skip-link{position:absolute;left:-9999px;top:0;z-index:200;background:var(--navy);color:#fff;
+  padding:12px 18px;border-radius:0 0 12px 0;font-weight:800;text-decoration:none}
+.skip-link:focus{left:0}
+.back-top{position:fixed;right:calc(16px + env(safe-area-inset-right));z-index:90;
+  bottom:calc(18px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;
+  border:1.5px solid var(--line);background:var(--navy);color:#fff;font-size:22px;font-weight:900;
+  cursor:pointer;box-shadow:0 10px 24px rgba(7,31,68,.30)}
+.back-top.hidden{display:none}
+.footer{padding-bottom:env(safe-area-inset-bottom)}
+@media print{.back-top,.skip-link{display:none!important}}
