@@ -702,6 +702,9 @@ function renderFooter() {
         "<span><b>PAN SEVA SAHAYATA</b><small>PAN Card Services Assistance</small></span></a>" +
         "<p>" + esc(t(B("स्वतंत्र सहायता पोर्टल — यह सरकारी वेबसाइट नहीं है और PAN जारी नहीं करती। PAN केवल अधिकृत माध्यमों (Protean / UTIITSL / Income Tax e-Filing) से बनता है। हम PAN/Aadhaar नंबर या OTP कभी नहीं माँगते।",
                         "Independent assistance portal — this is not a government website and does not issue PAN. PAN is issued only through authorised channels (Protean / UTIITSL / Income Tax e-Filing). We never ask for PAN/Aadhaar numbers or OTP."))) + "</p>" +
+        '<div class="row-btns footer-actions"><button class="btn ghost small" type="button" id="shareSiteBtn">' + esc(t(B("वेबसाइट लिंक साझा करें", "Share Website Link"))) + '</button>' +
+        '<button class="btn ghost small hidden" type="button" id="installAppBtn">' + esc(t(B("ऐप इंस्टॉल करें", "Install App"))) + "</button></div>" +
+        '<p class="footer-share-msg" id="shareSiteMsg" role="status" aria-live="polite"></p>' +
       "</div>" +
       col(t(UI.services), SERVICES.map(s => ["/services/" + s.id, t(s.title)])) +
       col(t(UI.info), [
@@ -733,6 +736,43 @@ function renderFooter() {
       "<span>© 2026 PAN Seva Sahayata — " + esc(t(B("स्वतंत्र सहायता सेवा, सरकारी वेबसाइट नहीं", "Independent assistance service, not a government website"))) + "</span>" +
       '<span><a href="/about">' + esc(t(B("हमारे बारे में", "About"))) + '</a> • <a href="/privacy">' + esc(t(B("गोपनीयता", "Privacy"))) + '</a> • <a href="/terms">' + esc(t(B("शर्तें", "Terms"))) + '</a> • <a href="/sitemap.xml">Sitemap</a></span>' +
     "</div></div></footer>";
+  bindFooterActions();
+}
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); deferredInstallPrompt = e;
+  const b = $("#installAppBtn"); if (b) b.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  const b = $("#installAppBtn"); if (b) b.classList.add("hidden");
+});
+function bindFooterActions() {
+  const shareBtn = $("#shareSiteBtn"), msg = $("#shareSiteMsg"), installBtn = $("#installAppBtn");
+  if (installBtn && deferredInstallPrompt) installBtn.classList.remove("hidden");
+  if (shareBtn) shareBtn.addEventListener("click", async () => {
+    const url = "https://panseva.vercel.app/";
+    const text = t(B("PAN Seva Sahayata — नया PAN, सुधार, reprint, e-PAN और मुफ़्त PAN tools की जानकारी। स्वतंत्र सहायता पोर्टल, सरकारी वेबसाइट नहीं।",
+                     "PAN Seva Sahayata — new PAN, correction, reprint, e-PAN and free PAN tools information. Independent assistance portal, not a government website."));
+    try {
+      if (navigator.share) { await navigator.share({ title: "PAN Seva Sahayata", text, url }); return; }
+      throw new Error("no-share");
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        if (msg) msg.textContent = t(B("लिंक कॉपी हो गया — जहाँ चाहें भेज दें।", "Link copied — paste it anywhere to share."));
+      } catch (_) {
+        if (msg) msg.textContent = url;
+      }
+    }
+  });
+  if (installBtn) installBtn.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch (_) {}
+    deferredInstallPrompt = null; installBtn.classList.add("hidden");
+  });
 }
 function applySiteBars() {
   $("#maintBar").classList.toggle("hidden", !SITE.maintenance);
@@ -3231,7 +3271,7 @@ async function init() {
   if (backTop) {
     const onScroll = () => backTop.classList.toggle("hidden", window.scrollY < 600);
     window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
-    backTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    backTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(() => {}); }
 }
