@@ -528,3 +528,5 @@ input:focus,select:focus,textarea:focus{background:#fff}
 .wrap{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
 .offline-bar{background:#7a2e0e;color:#fff;text-align:center;font-weight:700;font-size:14px;padding:9px 16px}
 @media print{.offline-bar{display:none!important}}
+.check-row{display:flex;gap:10px;align-items:flex-start;font-weight:500}
+.check-row input{width:auto;margin-top:4px;flex:none}
