@@ -3273,6 +3273,13 @@ async function init() {
     window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
     backTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }
+  const offlineBar = $("#offlineBar");
+  if (offlineBar) {
+    const syncOffline = () => offlineBar.classList.toggle("hidden", navigator.onLine);
+    window.addEventListener("online", syncOffline);
+    window.addEventListener("offline", syncOffline);
+    syncOffline();
+  }
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(() => {}); }
 }
 document.addEventListener("DOMContentLoaded", init);
