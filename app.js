@@ -602,8 +602,11 @@ function menuData() {
   const svc = id => { const s = svcById(id); return { href: "/services/" + id, icon: s.icon, label: t(s.title), desc: t(s.short) }; };
   return [
     { label: t(UI.home), href: "/" },
-    { label: t(UI.services), items: ["new-pan", "instant-e-pan", "pan-correction", "pan-reprint",
-        "epan-download", "pan-status", "pan-verification", "pan-aadhaar"].map(svc) },
+    { label: t(UI.services), items: [{ href: "/services/pan-recovery", icon: "search",
+        label: t(B("PAN Recovery — Khoya PAN", "PAN Recovery — Lost PAN")),
+        desc: t(B("Number recovery aur duplicate card me sahayata", "Help with number recovery and duplicate card")) }]
+        .concat(["new-pan", "instant-e-pan", "pan-correction", "pan-reprint",
+        "epan-download", "pan-status", "pan-verification", "pan-aadhaar"].map(svc)) },
     { label: t(UI.info), narrow: true, items: [
       { href: "/information/eligibility", icon: "user", label: t(B("Eligibility — पात्रता", "Eligibility")), desc: t(B("PAN किसे चाहिए, कौन ले सकता है", "Who needs PAN and who can get it")) },
       { href: "/information/documents", icon: "doc", label: t(B("Documents — दस्तावेज़", "Documents")), desc: t(B("पहचान, पता, जन्मतिथि प्रमाण", "Identity, address, DOB proof")) },
@@ -1248,6 +1251,109 @@ async function submitTrack(ev) {
         "This is the internal assistance status. Check the real government status on the official portal with the acknowledgement number."))) + "</p></div>";
   } catch (e) { box.innerHTML = "<p class='msg err'>❌ " + esc(e.message) + "</p>"; }
 }
+
+/* ---------- PAN Recovery (blueprint 28 Dec 2026) ---------- */
+const RECOVERY_TYPE_LABEL = {
+  number_recovery: B("PAN Number Recovery — number bhool gaya", "PAN Number Recovery — forgot the number"),
+  duplicate_card: B("Duplicate PAN Card — card kho gaya", "Duplicate PAN Card — card lost"),
+  correction: B("PAN Correction me sahayata", "Help with PAN correction"),
+  status_help: B("PAN Status me sahayata", "Help with PAN status")
+};
+const RECOVERY_STATUS_LABEL = {
+  submitted: B("Submitted — request mil gayi", "Submitted — request received"),
+  processing: B("Processing — jaanch chal rahi hai", "Processing — being checked"),
+  manual_assistance: B("Manual Assistance — team sahayata karegi", "Manual Assistance — team will assist"),
+  awaiting_customer: B("Awaiting Customer — aapki jaankari chahiye", "Awaiting Customer — your input needed"),
+  completed: B("Completed — poora ho gaya", "Completed"),
+  rejected: B("Rejected — request poori nahi ho saki", "Rejected — request could not be completed")
+};
+function recoveryStatusBadge(st) {
+  const cls = st === "completed" ? "done" : (st === "rejected" ? "rejected" : (st === "submitted" ? "pending" : ""));
+  return '<span class="status ' + cls + '">' + esc(t(RECOVERY_STATUS_LABEL[st] || B(st, st))) + "</span>";
+}
+function recoveryPageHtml() {
+  const opt = (v) => '<option value="' + v + '">' + esc(t(RECOVERY_TYPE_LABEL[v])) + "</option>";
+  return pageHero([["/", t(UI.home)], ["/services", t(UI.services)], [null, "PAN Recovery"]],
+    t(B("PAN Recovery & Assistance", "PAN Recovery & Assistance")),
+    t(B("Khoya hua PAN number ya card — official raston se sahayata. PAN/Aadhaar/OTP yahan kabhi nahi manga jata.",
+        "Lost PAN number or card — help through official routes. PAN/Aadhaar/OTP is never asked here."))) +
+  '<section class="page-body"><div class="wrap">' +
+    '<div class="notice warn">⚠️ <b>' + esc(t(B(
+      "Saaf baat: ye private sahayata seva hai, Income Tax Department ki sarkari website nahi. PAN number milne ki 100% guarantee koi nahi de sakta — hum bhi nahi. Automatic lookup API abhi Integration Pending hai, isliye recovery official raston se hi hogi; koi fake result kabhi nahi dikhaya jayega.",
+      "Clear note: this is a private assistance service, not an Income Tax Department government website. Nobody can give a 100% guarantee of recovering a PAN number — neither can we. The automatic lookup API is Integration Pending, so recovery happens through official routes only; no fake result will ever be shown."))) + "</b></div>" +
+    '<div class="grid mt">' +
+      '<article class="card"><div class="service-ic">' + icon("search") + "</div><h3>" +
+        esc(t(B("1. Recover PAN Number", "1. Recover PAN Number"))) + "</h3><p>" +
+        esc(t(B("Number bhool gaye? e-Filing, DigiLocker, bank aur helpline ke official raste step-by-step dekhein — har raste ke saath likha hai wo kab kaam karega.",
+                "Forgot the number? See official e-Filing, DigiLocker, bank and helpline routes step by step — each says when it works."))) +
+        '</p><div class="row-btns"><a class="btn primary small" href="/tools/pan-number-kho-gaya">' +
+        esc(t(B("Official raste dekhein", "See official routes"))) + '</a></div></article>' +
+      '<article class="card"><div class="service-ic">' + icon("print") + "</div><h3>" +
+        esc(t(B("2. Duplicate PAN Card", "2. Duplicate PAN Card"))) + "</h3><p>" +
+        esc(t(B("Number pata hai, sirf card kho gaya? UTIITSL ya Protean ki official site se reprint ke liye apply karein — details aur fees wahi official site par khud bharein/dein.",
+                "Know the number, only the card is lost? Apply for a reprint on the official UTIITSL or Protean site — fill details and pay the fee yourself on that official site."))) +
+        '</p><div class="row-btns"><a class="btn primary small" href="https://www.pan.utiitsl.com" target="_blank" rel="noopener noreferrer">UTIITSL ↗</a>' +
+        '<a class="btn ghost small" href="https://tinpan.proteantech.in" target="_blank" rel="noopener noreferrer">Protean ↗</a></div></article>' +
+    "</div>" +
+    '<div class="two-col mt"><div>' +
+      '<form id="recoveryForm" class="form glass"><h3>🙋 ' + esc(t(B("Assisted Recovery — team ki sahayata", "Assisted Recovery — team assistance"))) + "</h3>" +
+      '<p class="muted">' + esc(t(B("Official raston se na ho to request bhejein, team sahi prakriya batayegi. Team aapke OTP ya password se kabhi login nahi karegi.",
+        "If official routes do not work, send a request and the team will guide the right process. The team will never log in with your OTP or password."))) + "</p>" +
+      "<label>" + esc(t(B("Poora naam *", "Full name *"))) + '<input name="name" required maxlength="60" autocomplete="name"></label>' +
+      "<label>" + esc(t(B("Mobile *", "Mobile *"))) + '<input name="mobile" required maxlength="13" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile"></label>' +
+      "<label>" + esc(t(B("Seva type *", "Service type *"))) + '<select name="service_type" required>' +
+        ["number_recovery", "duplicate_card", "correction", "status_help"].map(opt).join("") + "</select></label>" +
+      "<label>" + esc(t(B("Chhota sandesh", "Short message"))) +
+        '<textarea name="message" maxlength="500" rows="3" placeholder="' +
+        esc(t(B("PAN/Aadhaar number ya OTP bilkul na likhein", "Never write PAN/Aadhaar number or OTP"))) + '"></textarea></label>' +
+      '<label class="check-row"><input type="checkbox" name="consent" required> ' +
+        esc(t(B("Main sahmati deta/deti hu ki mera naam aur mobile sirf is sahayata request ke liye use ho. Mera data kisi aur kaam me nahi lagega aur main kabhi bhi use hatane ko keh sakta/sakti hu. (Privacy/Consent)",
+                "I consent to my name and mobile being used only for this assistance request. My data will not be used for anything else and I can ask for it to be removed anytime. (Privacy/Consent)"))) + "</label>" +
+      '<button class="btn primary" type="submit">' + esc(t(B("Recovery Request Bhejein", "Send Recovery Request"))) + "</button>" +
+      '<p id="recoveryMsg" class="msg" role="status"></p></form>' +
+    "</div><div>" +
+      '<form id="recoveryTrackForm" class="form glass"><h3>🔎 ' + esc(t(B("Request Track Karein", "Track Your Request"))) + "</h3>" +
+      "<label>" + esc(t(B("Request ID *", "Request ID *"))) + '<input name="ref" required maxlength="20" placeholder="PR-ABC123"></label>' +
+      "<label>" + esc(t(B("Wahi mobile *", "Same mobile *"))) + '<input name="mobile" required maxlength="13" inputmode="numeric"></label>' +
+      '<button class="btn primary" type="submit">' + esc(t(B("Status Dekhein", "Check Status"))) + "</button>" +
+      '<div id="recoveryTrackResult"></div></form>' +
+      '<div class="notice">🔒 ' + esc(t(UI.noSecret)) + "</div>" +
+    "</div></div>" +
+  "</div></section>";
+}
+async function submitRecovery(ev) {
+  ev.preventDefault();
+  const f = $("#recoveryForm"), msg = $("#recoveryMsg");
+  if (!f.consent.checked) { msg.textContent = "❌ " + t(B("Consent tick karna zaroori hai", "Consent tick is required")); msg.className = "msg err"; return; }
+  msg.textContent = t(B("Bheja ja raha hai…", "Sending…")); msg.className = "msg";
+  try {
+    const out = await api("recovery_create", {
+      name: f.name.value.trim(), mobile: f.mobile.value.trim(),
+      service_type: f.service_type.value, message: f.message.value.trim(), consent: true
+    });
+    msg.innerHTML = "✅ <b>" + esc(out.ref) + "</b> — " + esc(out.message || "") + " " +
+      esc(t(B("Status:", "Status:"))) + " " + recoveryStatusBadge(out.status);
+    msg.className = "msg ok";
+    const trackRef = $('#recoveryTrackForm input[name="ref"]');
+    if (trackRef) trackRef.value = out.ref;
+    if (!out.duplicate) f.reset();
+  } catch (e) { msg.textContent = "❌ " + e.message; msg.className = "msg err"; }
+}
+async function submitRecoveryTrack(ev) {
+  ev.preventDefault();
+  const f = $("#recoveryTrackForm"), box = $("#recoveryTrackResult");
+  box.innerHTML = "<p class='muted'>" + esc(t(B("Dekha ja raha hai…", "Checking…"))) + "</p>";
+  try {
+    const out = await api("recovery_track", { ref: f.ref.value.trim(), mobile: f.mobile.value.trim() });
+    const r = out.request;
+    box.innerHTML = '<div class="card mt"><h3>' + esc(r.ref) + "</h3><p>" +
+      esc(t(RECOVERY_TYPE_LABEL[r.service_type] || B(r.service_type, r.service_type))) + "<br>" +
+      esc(t(B("Status:", "Status:"))) + " " + recoveryStatusBadge(r.status) + "<br>" +
+      esc(t(B("Request:", "Requested:"))) + " " + esc(fmtDate(r.created_at)) +
+      (r.admin_note ? "<br><b>" + esc(t(B("Team ka note:", "Team note:"))) + "</b> " + esc(r.admin_note) : "") +
+      "</p></div>";
+  } catch (e) { box.innerHTML = "<p class='msg err'>❌ " + esc(e.message) + "</p>"; }
+}
 function contactPageHtml(kind) {
   const complaint = kind === "complaint";
   const title = complaint ? t(B("शिकायत दर्ज करें", "Register a Complaint")) : t(B("संपर्क करें", "Contact Us"));
@@ -1562,7 +1668,7 @@ async function renderOperator() {
 /* ---------- Super Admin modules (18 + News) ---------- */
 const ADMIN_MODULES = [
   ["overview", "📊 Overview"], ["customers", "👥 Customers"], ["operators", "🧑‍💼 Operators"],
-  ["applications", "📋 Applications"], ["services", "🛠️ Service Manager"], ["pricing", "💰 Pricing Manager"],
+  ["applications", "📋 Applications"], ["recovery", "🔎 Recovery Requests"], ["services", "🛠️ Service Manager"], ["pricing", "💰 Pricing Manager"],
   ["documents", "📁 Document Center"], ["payments", "💳 Payment Manager"], ["refunds", "↩️ Refund Manager"],
   ["support", "🎫 Support Center"], ["notifications", "🔔 Notifications"], ["cms", "📝 CMS"],
   ["news", "📰 News / Updates"], ["seo", "🔎 SEO Manager"], ["reports", "📥 Reports"], ["analytics", "📈 Analytics"],
@@ -1598,7 +1704,7 @@ const ADMIN_VIEWS = {
       [o.today, "आज के"], [o.pending, "Pending"], [o.completed, "पूर्ण"],
       [o.open_tickets, "खुले टिकट"], [o.paid, "Paid (भुगतान दर्ज)"],
       [o.pending_operators || 0, "⏳ Pending Operator"], [o.submitted_payments || 0, "⏳ Payment Verification"],
-      [o.pending_refunds || 0, "↩️ Refund Request"]
+      [o.pending_refunds || 0, "↩️ Refund Request"], [o.pending_recovery || 0, "🔎 Recovery Pending"]
     ]) + (o.maintenance ? '<p class="msg err">🛠️ Maintenance Mode चालू है</p>' : "") +
     '<h4>🔍 Global Search</h4><form id="adminSearch" class="inline-form"><input name="q" placeholder="नाम / मोबाइल / Application ID" required><button class="btn primary small" type="submit">खोजें</button></form><div id="searchResult"></div>';
     $("#adminSearch").addEventListener("submit", async ev => {
@@ -1699,6 +1805,41 @@ const ADMIN_VIEWS = {
       }));
     };
     $("#appFilter").addEventListener("submit", ev => { ev.preventDefault(); load(); });
+    await load();
+  },
+
+  async recovery(main) {
+    main.innerHTML = '<h3>🔎 Recovery Requests</h3>' +
+      '<p class="muted">Assisted PAN recovery requests. Note customer ko tracking me dikhega — note me PAN/Aadhaar number kabhi mat likho. Automatic lookup Integration Pending hai, fake result kabhi nahi.</p>' +
+      '<form id="recFilter" class="inline-form"><input name="q" placeholder="खोज: नाम/मोबाइल/PR-ID"><select name="status"><option value="">सभी स्थिति</option>' +
+      Object.keys(RECOVERY_STATUS_LABEL).map(st => '<option value="' + st + '">' + esc(t(RECOVERY_STATUS_LABEL[st])) + "</option>").join("") +
+      '</select><button class="btn primary small" type="submit">Filter</button></form><div id="recList"><p class="muted">लोड…</p></div>';
+    const load = async () => {
+      const f = $("#recFilter");
+      const out = await api("admin_recovery_list", { q: f.q.value.trim(), status: f.status.value });
+      const counts = (out.counts || []).map(c => esc(t(RECOVERY_STATUS_LABEL[c.status] || B(c.status, c.status))) + ": <b>" + c.c + "</b>").join(" • ");
+      $("#recList").innerHTML = (counts ? '<p class="muted">' + counts + "</p>" : "") +
+        (out.requests.length ? '<div class="table-wrap"><table><thead><tr><th>ID / ग्राहक</th><th>सेवा / संदेश</th><th>स्थिति</th><th>Note (customer ko dikhega)</th><th></th></tr></thead><tbody>' +
+        out.requests.map(r => "<tr><td><b>" + esc(r.ref) + "</b><br>" + esc(r.name) + " " + esc(maskMobile(r.mobile)) +
+          "<br><small>" + esc(fmtDate(r.created_at)) + "</small></td><td>" +
+          esc(t(RECOVERY_TYPE_LABEL[r.service_type] || B(r.service_type, r.service_type))) +
+          (r.message ? "<br><small>" + esc(r.message) + "</small>" : "") +
+          '</td><td><select data-rec-status="' + r.id + '">' +
+          Object.keys(RECOVERY_STATUS_LABEL).map(st => '<option value="' + st + '"' + (st === r.status ? " selected" : "") + ">" + esc(t(RECOVERY_STATUS_LABEL[st])) + "</option>").join("") +
+          '</select></td><td><input data-rec-note="' + r.id + '" maxlength="500" value="' + esc(r.admin_note || "") + '" placeholder="Note"></td>' +
+          '<td><button class="btn primary small" type="button" data-save-rec="' + r.id + '">Save</button></td></tr>').join("") +
+        "</tbody></table></div>" : '<p class="muted">Abhi koi recovery request nahi hai.</p>');
+      $$("[data-save-rec]", main).forEach(btn => btn.addEventListener("click", async () => {
+        const id = btn.dataset.saveRec;
+        try {
+          await api("admin_recovery_update", { id,
+            status: $('[data-rec-status="' + id + '"]', main).value,
+            admin_note: $('[data-rec-note="' + id + '"]', main).value.trim() });
+          toast("Save ho gaya"); load();
+        } catch (e) { toast("❌ " + e.message); }
+      }));
+    };
+    $("#recFilter").addEventListener("submit", ev => { ev.preventDefault(); load(); });
     await load();
   },
   async services(main) {
@@ -3145,6 +3286,9 @@ const ROUTE_META = {
   "/tools": [B("Free PAN Tools — PAN Seva Sahayata", "Free PAN Tools — PAN Seva Sahayata"),
         B("मुफ़्त PAN tools: document checker, eligibility checker, form assistant, PAN format validator, checklist, AO code और center locator guide।",
           "Free PAN tools: document checker, eligibility checker, form assistant, PAN format validator, checklist, AO code and center locator guides.")],
+  "/services/pan-recovery": [B("PAN Recovery & Assistance — PAN Seva Sahayata", "PAN Recovery & Assistance — PAN Seva Sahayata"),
+        B("Khoya PAN number ya duplicate card — official raston se sahayata, assisted request aur tracking. Private seva, sarkari website nahi, 100% guarantee nahi.",
+          "Lost PAN number or duplicate card — help through official routes, assisted request and tracking. Private service, not a government website, no 100% guarantee.")],
   "/tools/pan-number-kho-gaya": [B("PAN Number Kho Gaya? Number Kaise Nikalein — PAN Seva Sahayata", "Lost Your PAN Number? How to Find It — PAN Seva Sahayata"),
         B("PAN number bhool gaye ya card kho gaya? e-Filing, DigiLocker, bank aur helpline ke official raste step-by-step. Yahan PAN/Aadhaar/OTP nahi manga jata.",
           "Forgot your PAN number or lost the card? Official e-Filing, DigiLocker, bank and helpline routes step by step. No PAN/Aadhaar/OTP is asked here.")],
@@ -3183,6 +3327,10 @@ async function renderRoute(scroll) {
   } else if (path === "/services") {
     app.innerHTML = servicesIndexHtml();
     bindServicesSearch();
+  } else if (path === "/services/pan-recovery") {
+    app.innerHTML = recoveryPageHtml();
+    $("#recoveryForm").addEventListener("submit", submitRecovery);
+    $("#recoveryTrackForm").addEventListener("submit", submitRecoveryTrack);
   } else if (path.startsWith("/services/")) {
     const s = svcById(path.slice(10));
     if (s) {

@@ -12,6 +12,10 @@ const PAY_STATUSES = ['pending', 'paid', 'failed', 'refunded'];
 const SERVICE_PROVIDERS = ['native', 'official_link', 'api_pending'];
 const PAYMENT_RECORD_STATUSES = ['submitted', 'paid', 'rejected'];
 const REFUND_STATUSES = ['requested', 'approved', 'rejected', 'refunded'];
+// PAN Recovery (blueprint 28 Dec 2026): assisted request hi chalti hai.
+// Automatic lookup API adhikrit anumati ke bina nahi — fake result kabhi nahi.
+const RECOVERY_TYPES = ['number_recovery', 'duplicate_card', 'correction', 'status_help'];
+const RECOVERY_STATUSES = ['submitted', 'processing', 'manual_assistance', 'awaiting_customer', 'completed', 'rejected'];
 
 function send(res, code, obj) {
   res.statusCode = code;
@@ -81,6 +85,32 @@ function invoiceNo(pay) {
   return 'PSP-' + ymd + '-' + String(pay.id).padStart(6, '0');
 }
 const withInvoice = (pay) => Object.assign({}, pay, { invoice_no: invoiceNo(pay) });
+// Recovery table pehli baar surakshit tareeke se banti hai (IF NOT EXISTS),
+// purana data touch nahi hota. PAN/Aadhaar/OTP is table me kabhi nahi aata.
+let _recoveryReady = false;
+async function ensureRecoveryTable(sql) {
+  if (_recoveryReady) return;
+  await sql`CREATE TABLE IF NOT EXISTS pan_recovery_requests (
+    id SERIAL PRIMARY KEY,
+    ref TEXT NOT NULL UNIQUE,
+    customer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    mobile TEXT NOT NULL,
+    service_type TEXT NOT NULL CHECK (service_type IN ('number_recovery','duplicate_card','correction','status_help')),
+    message TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'submitted'
+      CHECK (status IN ('submitted','processing','manual_assistance','awaiting_customer','completed','rejected')),
+    admin_note TEXT NOT NULL DEFAULT '',
+    consent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ip_hash TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_pan_recovery_mobile ON pan_recovery_requests(mobile)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_pan_recovery_status ON pan_recovery_requests(status)`;
+  _recoveryReady = true;
+}
+function makeRecoveryRef() { return 'PR-' + L.makeRef().slice(4); }
 function publicUser(u) {
   return { id: u.id, name: u.name, mobile: u.mobile, email: u.email || '', role: u.role, status: u.status };
 }
@@ -303,6 +333,62 @@ module.exports = async (req, res) => {
       });
     }
 
+
+    // ---------- PAN RECOVERY (assisted; automatic lookup Integration Pending) ----------
+    if (action === 'recovery_create') {
+      if (maintenance) return fail(res, 503, 'Website maintenance me hai, thodi der baad try karo');
+      const name = L.cleanText(body.name, 60), mobile = L.normalizeMobile(body.mobile);
+      const type = L.cleanText(body.service_type, 30), message = L.cleanText(body.message, 500);
+      if (name.length < 2 || !L.validMobile(mobile)) return fail(res, 400, 'Sahi naam aur 10-digit mobile daalo');
+      if (!RECOVERY_TYPES.includes(type)) return fail(res, 400, 'Seva type chuno');
+      if (body.consent !== true) return fail(res, 400, 'Consent tick karna zaroori hai — data sirf sahayata ke liye use hoga');
+      if (L.containsSensitive(message)) return fail(res, 400, 'Sandesh me PAN/Aadhaar number mat likho — hum ye kabhi nahi mangte');
+      await ensureRecoveryTable(sql);
+      // Duplicate rok: same mobile + type pending ho to wahi purani ID batao
+      const dup = await sql`SELECT ref, status FROM pan_recovery_requests
+        WHERE mobile = ${mobile} AND service_type = ${type}
+          AND status NOT IN ('completed','rejected') ORDER BY created_at DESC LIMIT 1`;
+      if (dup.length) return ok(res, { ref: dup[0].ref, status: dup[0].status, duplicate: true,
+        message: 'Isi mobile aur seva ki request pehle se hai: ' + dup[0].ref + ' — use track karo, nayi request nahi bani.' });
+      // Rate limit: ek mobile 24 ghante me 5, ek IP 1 ghante me 10
+      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      const ipHash = ip ? require('crypto').createHash('sha256').update(ip).digest('hex').slice(0, 32) : '';
+      const byMobile = await sql`SELECT COUNT(*)::int AS c FROM pan_recovery_requests
+        WHERE mobile = ${mobile} AND created_at > now() - interval '24 hours'`;
+      if (byMobile[0].c >= 5) return fail(res, 429, 'Is mobile se bahut request ho gayi hain. Kal dobara try karo ya purani ID track karo.');
+      if (ipHash) {
+        const byIp = await sql`SELECT COUNT(*)::int AS c FROM pan_recovery_requests
+          WHERE ip_hash = ${ipHash} AND created_at > now() - interval '1 hour'`;
+        if (byIp[0].c >= 10) return fail(res, 429, 'Bahut zyada request. Thodi der baad try karo.');
+      }
+      const me = await currentUser(sql, req);
+      let ref = makeRecoveryRef();
+      for (let i = 0; i < 5; i++) {
+        const clash = await sql`SELECT id FROM pan_recovery_requests WHERE ref = ${ref}`;
+        if (!clash.length) break;
+        ref = makeRecoveryRef();
+      }
+      const rows = await sql`INSERT INTO pan_recovery_requests
+          (ref, customer_id, name, mobile, service_type, message, ip_hash)
+        VALUES (${ref}, ${me ? me.id : null}, ${name}, ${mobile}, ${type}, ${message}, ${ipHash})
+        RETURNING ref, status, created_at`;
+      await audit(sql, me ? me.id : null, 'recovery_create', ref + ' • ' + type);
+      const admins = await sql`SELECT id FROM users WHERE role = 'super_admin' AND status = 'active'`;
+      for (const a of admins) await notify(sql, a.id, 'Nayi PAN Recovery request', ref + ' • ' + type);
+      return ok(res, { ref: rows[0].ref, status: rows[0].status,
+        message: 'Request mil gayi. Request ID sambhal kar rakho — isi ID aur mobile se status dikhega.' });
+    }
+
+    if (action === 'recovery_track') {
+      const ref = L.cleanText(body.ref, 20).toUpperCase(), mobile = L.normalizeMobile(body.mobile);
+      if (!ref || !L.validMobile(mobile)) return fail(res, 400, 'Request ID (PR-...) aur wahi mobile daalo jo request me diya tha');
+      await ensureRecoveryTable(sql);
+      const rows = await sql`SELECT ref, name, service_type, status, admin_note, created_at, updated_at
+        FROM pan_recovery_requests WHERE ref = ${ref} AND mobile = ${mobile}`;
+      if (!rows.length) return fail(res, 404, 'Is ID aur mobile ki koi recovery request nahi mili');
+      return ok(res, { request: rows[0] });
+    }
+
     if (action === 'ticket_create') {
       const name = L.cleanText(body.name, 60), mobile = L.normalizeMobile(body.mobile);
       const subject = L.cleanText(body.subject, 120), message = L.cleanText(body.message, 1000);
@@ -442,6 +528,9 @@ module.exports = async (req, res) => {
         try { // payments table migration se pehle na ho to overview toote nahi
           data.submitted_payments = await c(sql`SELECT COUNT(*)::int AS c FROM payments WHERE status = 'submitted'`);
         } catch (e) { data.submitted_payments = 0; }
+        try { // recovery table pehli request par banti hai; na ho to overview toote nahi
+          data.pending_recovery = await c(sql`SELECT COUNT(*)::int AS c FROM pan_recovery_requests WHERE status NOT IN ('completed','rejected')`);
+        } catch (e) { data.pending_recovery = 0; }
         try { // refund_requests migration se pehle na ho to overview toote nahi
           data.pending_refunds = await c(sql`SELECT COUNT(*)::int AS c FROM refund_requests WHERE status = 'requested'`);
         } catch (e) { data.pending_refunds = 0; }
@@ -534,6 +623,36 @@ module.exports = async (req, res) => {
           await notify(sql, app[0].customer_id, 'Application status badla', app[0].ref + ' → ' + status);
         }
         await audit(sql, me.id, 'app_update', app[0].ref + ' status=' + status + ' pay=' + pay + ' op=' + (operatorId || '-'));
+        return ok(res, {});
+      }
+
+
+      if (action === 'admin_recovery_list') {
+        await ensureRecoveryTable(sql);
+        const status = L.cleanText(body.status, 30);
+        const q = '%' + L.cleanText(body.q, 60) + '%';
+        const rows = await sql`SELECT id, ref, name, mobile, service_type, message, status, admin_note, created_at, updated_at
+          FROM pan_recovery_requests
+          WHERE (${status} = '' OR status = ${status})
+            AND (ref ILIKE ${q} OR name ILIKE ${q} OR mobile ILIKE ${q})
+          ORDER BY created_at DESC LIMIT 300`;
+        const counts = await sql`SELECT status, COUNT(*)::int AS c FROM pan_recovery_requests GROUP BY status`;
+        return ok(res, { requests: rows, counts });
+      }
+
+      if (action === 'admin_recovery_update') {
+        await ensureRecoveryTable(sql);
+        const id = parseInt(body.id, 10);
+        if (!id) return fail(res, 400, 'Request chuno');
+        const cur = await sql`SELECT * FROM pan_recovery_requests WHERE id = ${id}`;
+        if (!cur.length) return fail(res, 404, 'Recovery request nahi mili');
+        const status = RECOVERY_STATUSES.includes(body.status) ? body.status : cur[0].status;
+        const note = L.cleanText(body.admin_note, 500);
+        if (L.containsSensitive(note)) return fail(res, 400, 'Note me PAN/Aadhaar number mat likho');
+        await sql`UPDATE pan_recovery_requests SET status = ${status}, admin_note = ${note}, updated_at = now() WHERE id = ${id}`;
+        await audit(sql, me.id, 'recovery_update', cur[0].ref + ' ' + cur[0].status + ' → ' + status);
+        if (status !== cur[0].status)
+          await notify(sql, cur[0].customer_id, 'PAN Recovery status badla', cur[0].ref + ' → ' + status);
         return ok(res, {});
       }
 

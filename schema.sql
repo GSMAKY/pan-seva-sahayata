@@ -262,3 +262,24 @@ CREATE TABLE IF NOT EXISTS refund_requests (
 CREATE INDEX IF NOT EXISTS idx_refund_requests_status ON refund_requests(status);
 CREATE INDEX IF NOT EXISTS idx_refund_requests_customer ON refund_requests(customer_id);
 CREATE INDEX IF NOT EXISTS idx_refund_requests_payment ON refund_requests(payment_id);
+
+-- PAN Recovery assisted requests (blueprint 28 Dec 2026). PAN/Aadhaar/OTP kabhi nahi.
+-- API pehli request par ye table khud bhi bana deta hai (IF NOT EXISTS).
+CREATE TABLE IF NOT EXISTS pan_recovery_requests (
+  id            SERIAL PRIMARY KEY,
+  ref           TEXT NOT NULL UNIQUE,
+  customer_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  name          TEXT NOT NULL,
+  mobile        TEXT NOT NULL,
+  service_type  TEXT NOT NULL CHECK (service_type IN ('number_recovery','duplicate_card','correction','status_help')),
+  message       TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'submitted'
+                CHECK (status IN ('submitted','processing','manual_assistance','awaiting_customer','completed','rejected')),
+  admin_note    TEXT NOT NULL DEFAULT '',
+  consent_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ip_hash       TEXT NOT NULL DEFAULT '',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pan_recovery_mobile ON pan_recovery_requests(mobile);
+CREATE INDEX IF NOT EXISTS idx_pan_recovery_status ON pan_recovery_requests(status);
