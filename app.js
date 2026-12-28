@@ -615,6 +615,7 @@ function menuData() {
     ] },
     { label: t(UI.other), narrow: true, items: [
       { href: "/tools", icon: "tool", label: t(B("Free PAN Tools", "Free PAN Tools")), desc: t(B("Document checker, eligibility, form assistant आदि — मुफ़्त", "Document checker, eligibility, form assistant etc. — free")) },
+      { href: "/tools/pan-number-kho-gaya", icon: "search", label: t(B("PAN Number Kho Gaya?", "Lost Your PAN Number?")), desc: t(B("Number nikaalne ke official raste", "Official ways to find your number")) },
       { href: "/tools/document-checker", icon: "doc", label: t(B("Document Checker", "Document Checker")), desc: t(B("सेवा अनुसार दस्तावेज़ सूची", "Document list by service")) },
       { href: "/tools/pan-format-validator", icon: "shield", label: t(B("PAN Format Validator", "PAN Format Validator")), desc: t(B("सिर्फ़ format जाँच, browser में ही", "Format check only, in your browser")) },
       { href: "/account?mode=register&role=operator", icon: "user", label: t(B("Operator Register", "Operator Register")), desc: t(B("Super Admin approval के बाद dashboard", "Dashboard after Super Admin approval")) },
@@ -2789,6 +2790,69 @@ function panFormatCheck(value) {
   return { ok, holder: ok ? (holderMap[v[3]] || "") : "", length: v.length };
 }
 const TOOLS = [
+  { id: "pan-number-kho-gaya", icon: "search",
+    title: B("PAN Number Kho Gaya? Number Kaise Nikalein", "Lost Your PAN Number? How to Find It"),
+    short: B("PAN card kho gaya ya number bhool gaye? Sirf official raste, step-by-step — yahan PAN/Aadhaar/OTP nahi manga jata.",
+             "Lost your PAN card or forgot the number? Only official routes, step by step — no PAN/Aadhaar/OTP is asked here."),
+    html() {
+      const sec = (h, kab, steps, link, linkLabel) =>
+        "<h2>" + esc(t(h)) + "</h2>" +
+        '<div class="notice"><b>' + esc(t(B("Kab kaam karega: ", "When this works: "))) + "</b>" + esc(t(kab)) + "</div>" +
+        "<ol>" + steps.map(x => "<li>" + esc(t(x)) + "</li>").join("") + "</ol>" +
+        (link ? '<p><a class="btn primary small" href="' + link + '" target="_blank" rel="noopener noreferrer">' +
+          esc(t(linkLabel)) + " ↗</a></p>" : "");
+      return '<div class="notice warn">⚠️ <b>' + esc(t(B(
+        "Sachchai pehle: koi bhi website sirf Aadhaar number daalne se aapka PAN number nahi de sakti. Jo site aisa daava kare, wo fraud hai. Is page par bhi PAN, Aadhaar ya OTP kabhi nahi manga jata — neeche sirf official raste hain, har raste ke saath likha hai wo kab kaam karega.",
+        "Truth first: no website can give your PAN number just by entering your Aadhaar number. Any site claiming that is a fraud. This page also never asks for PAN, Aadhaar or OTP — below are only official routes, each saying when it works."))) + "</b></div>" +
+      sec(B("1. e-Filing Instant e-PAN — Check Status / Download", "1. e-Filing Instant e-PAN — Check Status / Download"),
+        B("Sirf tab, jab aapne pehle Income Tax portal se Instant e-PAN ke liye apply kiya tha. Aam PAN card ke liye ye rasta number nahi dega.",
+          "Only if you earlier applied for Instant e-PAN on the Income Tax portal. For a regular PAN card this route will not give the number."),
+        [B("Official site incometax.gov.in kholein, Quick Links me 'Instant e-PAN' par click karein.", "Open the official site incometax.gov.in and click 'Instant e-PAN' under Quick Links."),
+         B("'Check Status / Download e-PAN' wale box par Continue karein.", "Click Continue on the 'Check Status / Download e-PAN' tile."),
+         B("Wahi official page par khud Aadhaar number daalein aur Aadhaar se jude mobile par aaya OTP khud bharein. OTP kisi ko na batayein.", "On that official page only, enter your Aadhaar number yourself and the OTP sent to your Aadhaar-linked mobile. Never tell the OTP to anyone."),
+         B("e-PAN ban chuka ho to 'View e-PAN' / 'Download e-PAN' se number dikhega aur PDF milegi.", "If the e-PAN is generated, 'View e-PAN' / 'Download e-PAN' shows the number and gives the PDF.")],
+        "https://www.incometax.gov.in", B("Official Income Tax e-Filing kholein", "Open official Income Tax e-Filing")) +
+      sec(B("2. DigiLocker me PAN dekhein", "2. Check PAN in DigiLocker"),
+        B("Tab kaam karega jab PAN pehle se aapke DigiLocker ke 'Issued Documents' me maujood ho. Dhyaan dein: DigiLocker se naya PAN fetch karne ke form me PAN number khud daalna padta hai, isliye bhoola hua number sirf fetch se nahi milta.",
+          "Works if your PAN is already in your DigiLocker 'Issued Documents'. Note: fetching a new PAN in DigiLocker itself asks for the PAN number, so a forgotten number cannot be found by fetch alone."),
+        [B("Official DigiLocker app ya digilocker.gov.in par apne account se login karein.", "Log in to the official DigiLocker app or digilocker.gov.in with your account."),
+         B("'Issued Documents' kholein — PAN Verification Record pehle se ho to number wahi dikhega.", "Open 'Issued Documents' — if the PAN Verification Record is already there, the number shows there."),
+         B("Number yaad aa jaye to aage ke liye Search me 'Income Tax Department' → 'PAN Verification Record' se use DigiLocker me jod kar rakhein.", "Once you know the number, save it for future via Search 'Income Tax Department' → 'PAN Verification Record'.")],
+        "https://www.digilocker.gov.in/", B("Official DigiLocker kholein", "Open official DigiLocker")) +
+      sec(B("3. Bank passbook / statement / netbanking", "3. Bank passbook / statement / netbanking"),
+        B("Tab kaam karega jab aapne apne bank account me PAN joda (link) kiya ho. Ye sabse aasan aur bharosemand rasta aksar yahi hota hai.",
+          "Works if you linked PAN to your bank account. This is often the easiest and most reliable route."),
+        [B("Passbook ke pehle page, bank statement, ya netbanking/mobile banking ke profile/KYC section me PAN dekhein.", "Check the passbook first page, bank statement, or the profile/KYC section of netbanking/mobile banking."),
+         B("Na dikhe to apni bank branch me passbook aur pehchan patra lekar jayein aur PAN details poochhein.", "If not visible, visit your bank branch with passbook and ID proof and ask for the PAN details on record."),
+         B("Purane kagaz bhi dekhein: ITR ki copy, Form 16, naukri ke kagaz, mutual fund/insurance ke statement me PAN likha hota hai.", "Also check old papers: ITR copy, Form 16, job documents, mutual fund/insurance statements usually carry the PAN.")],
+        "", null) +
+      sec(B("4. e-Filing account login", "4. e-Filing account login"),
+        B("Tab kaam karega jab aapka Income Tax e-Filing account pehle se bana ho aur login yaad ho.",
+          "Works if your Income Tax e-Filing account already exists and you remember the login."),
+        [B("incometax.gov.in par apne e-Filing account se login karein.", "Log in to your e-Filing account at incometax.gov.in."),
+         B("Profile / account details me apna PAN number dikhega.", "Your PAN number shows in the profile / account details.")],
+        "https://www.incometax.gov.in", B("Official Income Tax e-Filing kholein", "Open official Income Tax e-Filing")) +
+      sec(B("5. PAN card dobara (Reprint) — UTIITSL / Protean", "5. PAN card again (Reprint) — UTIITSL / Protean"),
+        B("Tab kaam karega jab PAN number pata ho aur sirf card kho gaya ho. Number hi bhool gaye hon to pehle upar wale raston se number nikalein.",
+          "Works when you know the PAN number and only the card is lost. If the number itself is forgotten, find it first via the routes above."),
+        [B("UTIITSL (pan.utiitsl.com) ya Protean (tinpan.proteantech.in) ki official site par 'Reprint PAN Card' chunein.", "On the official UTIITSL (pan.utiitsl.com) or Protean (tinpan.proteantech.in) site, choose 'Reprint PAN Card'."),
+         B("Wahi official site par khud details bharein aur official fees wahi dein.", "Fill details yourself on that official site and pay the official fee there only.")],
+        "https://www.pan.utiitsl.com", B("Official UTIITSL PAN site kholein", "Open official UTIITSL PAN site")) +
+      '<p><a class="btn ghost small" href="https://tinpan.proteantech.in" target="_blank" rel="noopener noreferrer">' +
+        esc(t(B("Official Protean PAN site kholein", "Open official Protean PAN site"))) + " ↗</a></p>" +
+      sec(B("6. Kuch na mile to — Helpline aur Assessing Officer", "6. If nothing works — Helpline and Assessing Officer"),
+        B("Jab upar ke koi raste se number na mile. Isme samay lag sakta hai, lekin yahi sahi official rasta hai.",
+          "When no route above gives the number. This may take time, but it is the correct official route."),
+        [B("Income Tax helpline 1800-180-1961 par call karke apni samasya batayein aur sahi prakriya poochhein.", "Call the Income Tax helpline 1800-180-1961, explain your problem and ask the correct procedure."),
+         B("Apne area ke Income Tax Assessing Officer (AO) ke karyalaya jayein — naam, janm tareekh aur pita ka naam, saath me pehchan patra lekar.", "Visit your area Income Tax Assessing Officer (AO) office with your name, date of birth, father's name and ID proof."),
+         B("Wahan se mili jaankari ke baad number ko DigiLocker aur bank me jod kar surakshit rakhein.", "After getting the number, save it in DigiLocker and link it with your bank.")],
+        "", null) +
+      '<div class="notice warn">🚨 <b>' + esc(t(B(
+        "Fraud se bachein: 'Aadhaar daalo, PAN number pao' wali unofficial website/app fraud hai — wahan paisa, Aadhaar ya OTP bilkul na dein. Naya PAN tabhi banayein jab pehle kabhi PAN bana hi na ho; ek vyakti ke do PAN rakhna niyamo ke viruddh hai aur jurmana lag sakta hai.",
+        "Avoid fraud: unofficial websites/apps saying 'enter Aadhaar, get PAN number' are scams — never give money, Aadhaar or OTP there. Apply for a new PAN only if one was never made; holding two PANs is against the rules and can attract a penalty."))) + "</b></div>";
+    },
+    bind() {} },
+
   { id: "document-checker", icon: "doc",
     title: B("Document Checker — दस्तावेज़ जाँच", "Document Checker"),
     short: B("सेवा और आवेदक श्रेणी चुनें — ज़रूरी दस्तावेज़ों की पूरी checklist मिलेगी।",
@@ -3081,6 +3145,9 @@ const ROUTE_META = {
   "/tools": [B("Free PAN Tools — PAN Seva Sahayata", "Free PAN Tools — PAN Seva Sahayata"),
         B("मुफ़्त PAN tools: document checker, eligibility checker, form assistant, PAN format validator, checklist, AO code और center locator guide।",
           "Free PAN tools: document checker, eligibility checker, form assistant, PAN format validator, checklist, AO code and center locator guides.")],
+  "/tools/pan-number-kho-gaya": [B("PAN Number Kho Gaya? Number Kaise Nikalein — PAN Seva Sahayata", "Lost Your PAN Number? How to Find It — PAN Seva Sahayata"),
+        B("PAN number bhool gaye ya card kho gaya? e-Filing, DigiLocker, bank aur helpline ke official raste step-by-step. Yahan PAN/Aadhaar/OTP nahi manga jata.",
+          "Forgot your PAN number or lost the card? Official e-Filing, DigiLocker, bank and helpline routes step by step. No PAN/Aadhaar/OTP is asked here.")],
   "/pay": [B("PAN Seva Pay Checkout — PAN Seva Sahayata", "PAN Seva Pay Checkout — PAN Seva Sahayata"),
         B("PAN Seva Pay: QR या UPI app से सेवा शुल्क दें और UTR जमा करें। Paid केवल admin verification के बाद।",
           "Pay the service charge by UPI and submit UTR. Paid only after admin verification.")],
