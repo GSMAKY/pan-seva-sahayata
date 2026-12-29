@@ -1,0 +1,25 @@
+# PAN Seva Sahayata
+
+> PAN card sambandhit sevaon me swatantra sahayata aur margdarshan dene wali website: naya PAN, sudhaar, reprint, e-PAN, sthiti jaanch aur khoya PAN number paane ke aadhikarik raaste. Ye Income Tax Department, UTIITSL ya Protean ki aadhikarik website nahi hai. Asal aavedan sirf adhikrit madhyam se hota hai. Is site par PAN, Aadhaar ya OTP kabhi nahi manga jata.
+
+## Sevaein
+
+- [Sabhi Sevaein](https://panseva.vercel.app/services)
+- [Naya PAN](https://panseva.vercel.app/services/new-pan)
+- [Instant e-PAN](https://panseva.vercel.app/services/instant-e-pan)
+- [PAN Sudhaar](https://panseva.vercel.app/services/pan-correction)
+- [PAN Reprint](https://panseva.vercel.app/services/pan-reprint)
+- [e-PAN Download](https://panseva.vercel.app/services/epan-download)
+- [PAN Sthiti Jaanch](https://panseva.vercel.app/services/pan-status)
+- [PAN-Aadhaar Link](https://panseva.vercel.app/services/pan-aadhaar)
+- [PAN Satyapan](https://panseva.vercel.app/services/pan-verification)
+- [PAN Recovery](https://panseva.vercel.app/services/pan-recovery): Khoya PAN number paane me sahayata
+- [PAN Number Kho Gaya](https://panseva.vercel.app/tools/pan-number-kho-gaya): Aadhikarik raaston ki jaankari
+
+## Jaankari
+
+- [Dastavej](https://panseva.vercel.app/information/documents)
+- [Shulk](https://panseva.vercel.app/information/fees)
+- [Form](https://panseva.vercel.app/information/forms)
+- [Yogyata](https://panseva.vercel.app/information/eligibility)
+- [Prakriya](https://panseva.vercel.app/information/process)
