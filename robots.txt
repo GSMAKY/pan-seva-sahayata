@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /account
+Disallow: /pay
+Disallow: /receipt
 Sitemap: https://panseva.vercel.app/sitemap.xml

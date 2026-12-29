@@ -530,3 +530,15 @@ input:focus,select:focus,textarea:focus{background:#fff}
 @media print{.offline-bar{display:none!important}}
 .check-row{display:flex;gap:10px;align-items:flex-start;font-weight:500}
 .check-row input{width:auto;margin-top:4px;flex:none}
+
+/* Website team 2026-12-30: high-contrast support (Accessibility) */
+@media (prefers-contrast:more){
+  :root{--muted:#33475e;--line:#9db8d2}
+  a{text-decoration:underline}
+  .btn,.chip,.card{border-width:2px}
+}
+@media (forced-colors:active){
+  .btn,.chip,.card,.back-top,.pw-toggle{border:1px solid ButtonText}
+  .skip-link{border:1px solid LinkText}
+  :focus-visible{outline:2px solid Highlight;outline-offset:2px}
+}

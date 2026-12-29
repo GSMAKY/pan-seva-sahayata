@@ -1,5 +1,5 @@
-const CACHE = "pan-seva-v13-team5";
-const ASSETS = ["/", "/index.html", "/styles.css?v=20261228-recovery1", "/app.js?v=20261229-team5", "/logo.svg", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+const CACHE = "pan-seva-v14-team6";
+const ASSETS = ["/", "/index.html", "/styles.css?v=20261230-team6", "/app.js?v=20261229-team5", "/logo.svg", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
