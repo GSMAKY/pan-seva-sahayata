@@ -3300,8 +3300,11 @@ const ROUTE_META = {
   "/account": [B("My Account — PAN Seva Sahayata", "My Account — PAN Seva Sahayata"),
         B("Login/Register — अपने अनुरोध, टिकट और सूचनाएँ देखें।", "Login/Register — see your requests, tickets and notifications.")]
 };
+let routeNoindex = false;
 function setMeta(path, title, desc) {
   document.title = title;
+  const rb = $('meta[name="robots"]');
+  if (rb) rb.setAttribute("content", (routeNoindex || path === "/account" || path === "/pay" || path === "/receipt") ? "noindex,nofollow" : "index,follow");
   const md = $('meta[name="description"]'); if (md) md.setAttribute("content", desc);
   const can = $('link[rel="canonical"]'); if (can) can.setAttribute("href", "https://panseva.vercel.app" + path);
   const ogt = $('meta[property="og:title"]'); if (ogt) ogt.setAttribute("content", title);
@@ -3309,6 +3312,7 @@ function setMeta(path, title, desc) {
   const ogu = $('meta[property="og:url"]'); if (ogu) ogu.setAttribute("content", "https://panseva.vercel.app" + path);
 }
 function notFoundHtml() {
+  routeNoindex = true;
   return pageHero([["/", t(UI.home)], [null, "404"]],
     t(B("पृष्ठ नहीं मिला", "Page Not Found")),
     t(B("यह पृष्ठ मौजूद नहीं है। नीचे से सही सेवा चुनें।", "This page does not exist. Choose the right service below."))) +
@@ -3316,6 +3320,7 @@ function notFoundHtml() {
   '</div><p class="mt"><a class="btn primary" href="/">' + esc(t(UI.home)) + "</a></p></div></section>";
 }
 async function renderRoute(scroll) {
+  routeNoindex = false;
   if (checkoutTimer) { clearInterval(checkoutTimer); checkoutTimer = null; }
   let path = location.pathname.replace(/\/+$/, "") || "/";
   const app = $("#app");
