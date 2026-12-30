@@ -546,3 +546,10 @@ input:focus,select:focus,textarea:focus{background:#fff}
 /* Website team 2026-12-30 team7: anchor sticky header ke neeche na chhupe (UX/Accessibility) */
 html{scroll-padding-top:88px}
 @media(max-width:640px){html{scroll-padding-top:80px}}
+
+/* Website team 2026-12-30 team8 (pending 19:00 batch): mobile tap targets + iPhone input zoom rok (UX/Accessibility) */
+.btn,button,.chip{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+a{touch-action:manipulation}
+@media(max-width:640px){input,select,textarea{font-size:16px}}
+img{max-width:100%;height:auto}
+p,li,td,th{overflow-wrap:break-word}
