@@ -553,3 +553,27 @@ a{touch-action:manipulation}
 @media(max-width:640px){input,select,textarea{font-size:16px}}
 img{max-width:100%;height:auto}
 p,li,td,th{overflow-wrap:break-word}
+
+/* Website team 2026-12-30 team9 (pending raat batch): team8 ke 44px niyam se sajawati PAN-card chip (31px) kheench gayi thi — wapas sahi aakar; tablet par bhi input zoom rok; table scroll bandish */
+.chip{min-height:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(pointer:coarse){input,select,textarea{font-size:16px}}
+.table-wrap{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+
+/* Website team 2026-12-31 team11 (pending raat 7 baje batch): page khisakna band, brand selection, number seedh, print me table sir dohraaye (UX/Accessibility/Frontend) */
+html{scrollbar-gutter:stable}
+::selection{background:var(--sky3);color:var(--navy)}
+input[type="checkbox"],input[type="radio"]{accent-color:var(--navy3)}
+input,textarea{caret-color:var(--navy3)}
+table,.summary-box{font-variant-numeric:tabular-nums}
+@media print{
+  thead{display:table-header-group}
+  tr,details.faq,.receipt{break-inside:avoid}
+}
+
+/* Website team 2026-12-31 team12 (pending raat 7 baje batch): form galti nishan, placeholder saaf, khula FAQ alag dikhe (UX/Accessibility/Frontend) */
+input:user-invalid,select:user-invalid,textarea:user-invalid{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.85}
+details.faq[open] summary{color:var(--navy3);border-bottom:1px solid var(--line)}
+details.faq summary{align-items:center;min-height:44px}
+@media(forced-colors:active){details.faq[open] summary{color:Highlight}}

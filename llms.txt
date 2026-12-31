@@ -1,4 +1,4 @@
-# PAN Seva Sahayata
+# PAN Seva Sahayata (PAN Seva / पैन सेवा सहायता)
 
 > PAN card sambandhit sevaon me swatantra sahayata aur margdarshan dene wali website: naya PAN, sudhaar, reprint, e-PAN, sthiti jaanch aur khoya PAN number paane ke aadhikarik raaste. Ye Income Tax Department, UTIITSL ya Protean ki aadhikarik website nahi hai. Asal aavedan sirf adhikrit madhyam se hota hai. Is site par PAN, Aadhaar ya OTP kabhi nahi manga jata.
 
