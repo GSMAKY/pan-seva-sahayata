@@ -577,3 +577,192 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.85}
 details.faq[open] summary{color:var(--navy3);border-bottom:1px solid var(--line)}
 details.faq summary{align-items:center;min-height:44px}
 @media(forced-colors:active){details.faq[open] summary{color:Highlight}}
+
+/* Website team 2027-01-01 team13 (pending raat 7 baje batch): heading/paragraph line-tod santulan, anchor section pehchan (UX/Accessibility/Frontend) */
+h1,h2,h3{text-wrap:balance}
+p,li{text-wrap:pretty}
+section[id]:target,.card[id]:target{outline:3px solid var(--sky);outline-offset:4px;border-radius:var(--radius)}
+@media(forced-colors:active){section[id]:target,.card[id]:target{outline-color:Highlight}}
+
+/* ============================================================
+   Design niyam 2027-01-01 (pending team13 batch, deploy nahi):
+   sirf public homepage scope — .hero/.disclaimer-strip/
+   .stats-strip/.section (cta-band samet). Login/Super Admin/
+   payment (.page-body, .form, .admin-*, .pay-*) bilkul achhua.
+   1) Visual hierarchy 2) 8-point grid 3) sirf 4 font size
+   4) layered glass (halka) 5) ambient radial glow (halki).
+   Header/footer/inner-page purane size par hain (partial, jaan-
+   boojh kar) taaki login/payment hissa na badle.
+   ============================================================ */
+.hero,.disclaimer-strip,.stats-strip,.section{
+  --fs-display:clamp(32px,5vw,48px);--fs-title:clamp(20px,2.5vw,24px);
+  --fs-body:16px;--fs-small:14px;
+  --sp-1:8px;--sp-2:16px;--sp-3:24px;--sp-4:32px;--sp-5:40px;
+  --sp-6:48px;--sp-7:56px;--sp-8:64px;--sp-9:72px;
+  font-size:var(--fs-body)}
+.hero .wrap,.stats-strip .wrap,.section .wrap{
+  padding-left:max(var(--sp-3),env(safe-area-inset-left));
+  padding-right:max(var(--sp-3),env(safe-area-inset-right))}
+
+/* 5) Ambient light: halki radial glow (hero me upar-daaein aasmaani,
+   neeche-baaein sunahri; sections me bahut halki) */
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(640px 360px at 85% -10%,rgba(124,196,245,.28),transparent 64%),
+    radial-gradient(520px 320px at 5% 110%,rgba(242,181,68,.16),transparent 64%)}
+.section,.stats-strip{background-image:
+  radial-gradient(640px 320px at 8% 0%,rgba(31,143,224,.10),transparent 64%),
+  radial-gradient(560px 300px at 92% 100%,rgba(242,181,68,.08),transparent 64%)}
+.section.alt{background-color:rgba(255,255,255,.45)}
+
+/* 1+3) Hierarchy + 4 font size: display > title > body > small */
+.hero h1{font-size:var(--fs-display);line-height:1.12;margin:var(--sp-2) 0}
+.section h2,.section .cta-band h2{font-size:var(--fs-title);line-height:1.25;margin:0 0 var(--sp-1)}
+.hero .hero-sub{font-size:var(--fs-body);line-height:1.6}
+.hero .badge,.hero .trust,.hero .pan-card-top,.hero .pan-row,.hero .pan-card small,
+.hero .hero-chip,.hero .hero-chip small,.disclaimer-strip,
+.section .eyebrow,.section .status,.section .news-tag,.section .news-meta,
+.section .service-card p,.section .card p,.section .quick-card span,
+.section .official span,.section .official em,.section .step-card p,.section .news-card p,
+.section .muted,.hero .muted,
+.section details.faq p,.stats-strip .stat{font-size:var(--fs-small)}
+.section h3,.section .quick-card b,.section .official b,.section .news-card h3,
+.section .step-card h3,.section details.faq summary,.section .notice,
+.section .section-head p,.hero .pan-row b{font-size:var(--fs-body)}
+.hero .btn,.section .btn{font-size:var(--fs-body)}
+.hero .btn.small,.section .btn.small{font-size:var(--fs-small)}
+/* Sabse zaroori number sabse bade: stats + example card number */
+.stats-strip .stat b{font-size:var(--fs-display);line-height:1.12}
+.hero .pan-num{font-size:var(--fs-display);letter-spacing:.08em}
+.section .step-num{font-size:var(--fs-title)}
+.section details.faq summary::after{font-size:var(--fs-title)}
+
+/* 2) 8-point grid spacing (margin/padding/gap sab 8 ke gunanak) */
+.hero-grid{gap:var(--sp-6);padding-top:var(--sp-8);padding-bottom:var(--sp-9)}
+.hero .badge{padding:var(--sp-1) var(--sp-2)}
+.hero-actions{gap:var(--sp-2);margin:var(--sp-4) 0 var(--sp-3)}
+.hero .btn,.section .btn{padding:var(--sp-2) var(--sp-3)}
+.hero .btn.small,.section .btn.small{padding:var(--sp-1) var(--sp-2)}
+.hero .trust{gap:var(--sp-1)}
+.hero .trust .tick{width:var(--sp-3);height:var(--sp-3);margin-top:0}
+.hero .pan-card{padding:var(--sp-4)}
+.hero .pan-num{margin:var(--sp-4) 0 var(--sp-3)}
+.hero .pan-row{gap:var(--sp-2)}
+.hero .pan-card small{margin-top:var(--sp-3)}
+.hero .hero-chip{gap:var(--sp-1);padding:var(--sp-1) var(--sp-2)}
+.hero .chip-a{left:calc(var(--sp-2)*-1);bottom:calc(var(--sp-3)*-1)}
+.hero .chip-b{right:calc(var(--sp-1)*-1);top:calc(var(--sp-3)*-1)}
+.disclaimer-strip{padding:var(--sp-1) 0}
+.stats-strip{padding:var(--sp-4) 0 0}
+.stats-strip .stats-grid{gap:var(--sp-2)}
+.stats-strip .stat{padding:var(--sp-3)}
+.stats-strip .stat b{margin-bottom:var(--sp-1)}
+.section{padding:var(--sp-7) 0}
+.section-head{margin-bottom:var(--sp-4)}
+.section-head p{margin:var(--sp-1) 0 0}
+.section .eyebrow{gap:var(--sp-1)}
+.section .grid,.section .steps{gap:var(--sp-3)}
+.section .card,.section .service-card,.section .official,.section .news-card,
+.section .step-card{padding:var(--sp-3)}
+.section .service-ic{width:var(--sp-7);height:var(--sp-7)}
+.section .service-ic svg{width:var(--sp-3);height:var(--sp-3)}
+.section .service-card h3,.section .card h3{margin:var(--sp-2) 0 var(--sp-1)}
+.section .service-card p,.section .card p{margin:0 0 var(--sp-2)}
+.section .quick-card{padding:var(--sp-3) var(--sp-2)}
+.section .quick-card .service-ic{margin:0 auto var(--sp-2)}
+.section .card-actions,.section .badge-row{gap:var(--sp-1)}
+.section .badge-row{margin:0 0 var(--sp-2)}
+.section .status,.section .news-tag{padding:0 var(--sp-1)}
+.section .official{gap:var(--sp-1)}
+.section .news-card{gap:var(--sp-1)}
+.section .news-card h3{margin:0}
+.section .step-num{width:var(--sp-6);height:var(--sp-6);margin-bottom:var(--sp-2)}
+.section .step-card h3{margin:0 0 var(--sp-1)}
+.section .notice{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3)}
+.section details.faq{margin-bottom:var(--sp-2)}
+.section details.faq summary{padding:var(--sp-2) var(--sp-3)}
+.section details.faq p{padding:0 var(--sp-3) var(--sp-2)}
+.section .cta-band{padding:var(--sp-5);gap:var(--sp-3)}
+.section .cta-band h2{margin-bottom:var(--sp-1)}
+.section .mt{margin-top:var(--sp-3)}
+
+/* 4) Layered glass (halka): do-parat gradient + kinara chamak +
+   dohari parchhai; maujooda backdrop blur ke upar */
+.section .card,.section .service-card,.section .official,.section .news-card,
+.section .step-card,.stats-strip .stat,.section details.faq,.hero .hero-chip{
+  background:linear-gradient(135deg,rgba(255,255,255,.86),rgba(255,255,255,.58));
+  border:1px solid rgba(255,255,255,.8);
+  box-shadow:0 16px 40px rgba(7,31,68,.10),0 4px 12px rgba(7,31,68,.06),
+    inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(124,196,245,.18);
+  backdrop-filter:blur(12px) saturate(1.35);
+  -webkit-backdrop-filter:blur(12px) saturate(1.35)}
+.section .card:hover,.section .service-card:hover,.section .official:hover,
+.section .news-card:hover,.section .step-card:hover,.stats-strip .stat:hover{
+  box-shadow:0 24px 48px rgba(7,31,68,.16),0 8px 16px rgba(7,31,68,.08),
+    inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(124,196,245,.22)}
+.section .card.warn{background:linear-gradient(135deg,rgba(255,250,240,.92),rgba(255,244,214,.72))}
+
+/* Mobile: backdrop blur band (performance, purana niyam barkarar),
+   spacing bhi 8-grid par */
+@media(max-width:860px){
+  .hero-grid{gap:var(--sp-6);padding-top:var(--sp-6);padding-bottom:var(--sp-8)}
+  .section{padding:var(--sp-5) 0}
+  .hero .chip-a{left:0}.hero .chip-b{right:0}
+}
+@media(max-width:760px){
+  .section .card,.section .service-card,.section .official,.section .news-card,
+  .section .step-card,.stats-strip .stat,.section details.faq,.hero .hero-chip{
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+    background:linear-gradient(135deg,rgba(255,255,255,.97),rgba(255,255,255,.92))}
+  .section .card.warn{background:linear-gradient(135deg,#fffaf0,#fff4d6)}
+}
+@media(max-width:560px){
+  .section .cta-band{padding:var(--sp-3)}
+  .hero .btn,.section .btn{padding:var(--sp-2) var(--sp-3)}
+}
+@media(forced-colors:active){
+  .section .card,.section .service-card,.section .official,.section .news-card,
+  .section .step-card,.stats-strip .stat,.section details.faq,.hero .hero-chip{
+    background:Canvas;box-shadow:none}
+  .hero::before{display:none}
+}
+@media print{
+  .section,.stats-strip{background-image:none}
+  .hero::before{display:none}
+}
+
+/* Website team 2027-01-01 team14 (pending raat 7 baje batch):
+   touch hover-chipak band, lambe link/media overflow rok,
+   print card/heading suraksha, data-bachat par blur band
+   (UX/Accessibility/Sana Speed/Frontend). Login/admin/payment
+   function/data nahi chhua — sirf prastuti niyam. */
+svg,video,iframe,canvas{max-width:100%}
+footer a,.card a,.service-card a,.official a,.news-card a,.notice a{overflow-wrap:anywhere}
+@media(hover:none){
+  .btn:hover,.card:hover,.service-card:hover,.official:hover,
+  .news-card:hover,.role-card:hover{transform:none}
+  .btn:active{transform:scale(.99)}
+}
+@media(prefers-reduced-data:reduce){
+  .section .card,.section .service-card,.section .official,
+  .section .news-card,.section .step-card,.stats-strip .stat,
+  .section details.faq,.hero .hero-chip{
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+    background:rgba(255,255,255,.97)}
+}
+@media print{
+  h1,h2,h3{break-after:avoid}
+  .card,.service-card,.step-card,.news-card,.official,.stat{break-inside:avoid}
+}
+
+/* Website team 2027-01-01 team15 (pending raat 7 baje batch):
+   toast notch/home-indicator se upar, textarea kheench-bandish,
+   print akeli line rok, lambe heading shabd overflow rok
+   (UX/Accessibility/Frontend). Login/admin/payment function/data
+   nahi chhua — sirf prastuti niyam. */
+.toast{bottom:calc(22px + env(safe-area-inset-bottom))}
+textarea{resize:vertical;max-height:320px}
+h1,h2,h3{overflow-wrap:break-word}
+@media print{
+  p,li{orphans:3;widows:3}
+}
