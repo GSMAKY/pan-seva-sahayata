@@ -766,3 +766,36 @@ h1,h2,h3{overflow-wrap:break-word}
 @media print{
   p,li{orphans:3;widows:3}
 }
+
+/* Website team 2027-01-02 team16 (pending raat 7 baje batch):
+   sticky header ke neeche anchor/skip-link target na chhupe
+   (Accessibility/UX/Frontend). Login/admin/payment function/data
+   nahi chhua — sirf prastuti niyam. */
+[id]{scroll-margin-top:96px}
+@media(max-width:860px){
+  [id]{scroll-margin-top:88px}
+}
+
+/* Website team 2027-01-02 team17 (pending raat 7 baje batch):
+   form fieldset chhoti screen par bahar na nikle, band (disabled)
+   button/link saaf dikhe, file chunne wala button tap-size ka ho
+   (UX/Accessibility/Frontend). Login/admin/payment function/data
+   nahi chhua — sirf prastuti niyam. */
+fieldset{min-width:0}
+.btn:disabled,button:disabled{opacity:.55;cursor:not-allowed}
+a[aria-disabled="true"]{opacity:.55;pointer-events:none}
+input[type="file"]::file-selector-button{min-height:44px;font:inherit;cursor:pointer}
+@media(forced-colors:active){
+  .btn:disabled,button:disabled,a[aria-disabled="true"]{color:GrayText;border-color:GrayText}
+}
+
+/* Website team 2027-01-02 team18 (pending raat 7 baje batch):
+   receipt/summary me lambe reference/UTR/email bahar na nikle,
+   checkbox/radio tap-size, password-toggle 40px, aam button ka
+   font site jaisa (Vikram Billing/UX/Accessibility/Frontend).
+   Login/admin/payment function/data nahi chhua — sirf prastuti. */
+.receipt,.summary-box,code{overflow-wrap:anywhere}
+pre{overflow-x:auto;max-width:100%}
+.check input,.check-row input{width:20px;height:20px;flex:none}
+.pw-toggle{min-height:40px}
+button{font-family:inherit}
